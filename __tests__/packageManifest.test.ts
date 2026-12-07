@@ -17,6 +17,38 @@ const compat = require("../scripts/compat") as {
     peerVersions(target: string, peers?: Record<string, string>): Record<string, string>;
 };
 
+const compareVersions = (left: string, right: string): number => {
+    const a = left.split(".").map(Number);
+    const b = right.split(".").map(Number);
+    for (let index = 0; index < 3; index += 1) {
+        if (a[index] !== b[index]) {
+            return a[index] - b[index];
+        }
+    }
+    return 0;
+};
+
+const inRange = (version: string, from: string, to: string): boolean =>
+    compareVersions(version, from) >= 0 && compareVersions(version, to) < 0;
+
+const installedVersions = (name: string): string[] =>
+    Object.entries(lockfile.packages as Record<string, { version?: string }>)
+        .filter(([key]) => new RegExp(`(^|/)node_modules/${name}$`).test(key))
+        .map(([, entry]) => entry.version ?? "");
+
+const ADVISORIES: Array<[string, string, Array<[string, string]>, string]> = [
+    [
+        "minimatch",
+        "GHSA-g3hv-75wg-m249 or GHSA-3924-r96c-gp9w affects",
+        [
+            ["7.0.0", "11.0.1"],
+            ["11.0.6", "11.0.10"]
+        ],
+        "11.0.10"
+    ],
+    ["glob", "GHSA-3g3m-2fjr-6pw4 affects", [["9.0.0", "14.0.2"]], "14.0.2"]
+];
+
 const SHIPPED_SOURCE_DIRECTORIES = ["azure-devops-extension-api", "azure-devops-extension-sdk", "jest-helpers"];
 const TEST_FRAMEWORK_IMPORT = /(?:require\(|from\s+|import\()\s*["'](?:jest|@jest\/[^"']+|vitest|mocha)["']/;
 
@@ -49,30 +81,20 @@ describe("package manifest", () => {
         expect(offenders).toEqual([]);
     });
 
-    it("installs only minimatch releases that fix the globparts denial of service", () => {
-        const installed = Object.entries(lockfile.packages as Record<string, { version?: string }>)
-            .filter(([name]) => /(^|\/)node_modules\/minimatch$/.test(name))
-            .map(([, entry]) => entry.version ?? "");
+    it.each(ADVISORIES)("installs no %s release that %s", (name, _advisory, ranges, firstSafe) => {
+        const installed = installedVersions(name);
         expect(installed.length).toBeGreaterThan(0);
-        const vulnerable = installed.filter(version => {
-            const [major, minor, patch] = version.split(".").map(Number);
-            return major >= 7 && (major < 11 || (major === 11 && minor === 0 && patch < 1));
-        });
-        expect(vulnerable).toEqual([]);
-        expect(manifest.overrides.minimatch).toBe("^11.0.9");
+        expect(installed.filter(version => ranges.some(([from, to]) => inRange(version, from, to)))).toEqual([]);
+        expect(compareVersions(manifest.overrides[name].replace(/^\^/, ""), firstSafe)).toBeGreaterThanOrEqual(0);
     });
 
-    it("installs only glob releases that fix the AbortSignal traversal", () => {
-        const installed = Object.entries(lockfile.packages as Record<string, { version?: string }>)
-            .filter(([name]) => /(^|\/)node_modules\/glob$/.test(name))
-            .map(([, entry]) => entry.version ?? "");
-        expect(installed.length).toBeGreaterThan(0);
-        const vulnerable = installed.filter(version => {
-            const [major, minor, patch] = version.split(".").map(Number);
-            return major >= 9 && (major < 14 || (major === 14 && minor === 0 && patch < 2));
-        });
-        expect(vulnerable).toEqual([]);
-        expect(manifest.overrides.glob).toBe("^14.0.6");
+    it("compares versions and ranges the way the advisory checks need", () => {
+        expect(compareVersions("11.0.10", "11.0.9")).toBeGreaterThan(0);
+        expect(compareVersions("14.0.2", "14.0.2")).toBe(0);
+        expect(compareVersions("9.9.9", "10.0.0")).toBeLessThan(0);
+        expect(inRange("11.0.9", "11.0.6", "11.0.10")).toBe(true);
+        expect(inRange("11.0.10", "11.0.6", "11.0.10")).toBe(false);
+        expect(inRange("11.0.5", "11.0.6", "11.0.10")).toBe(false);
     });
 
     it("keeps sprintf-js out of the installed tree", () => {
