@@ -35,35 +35,34 @@ describe("Mock Functions Tests", () => {
         jest.clearAllMocks();
     });
 
-    jest.useFakeTimers();
-
-    it("should resolve init function", async () => {
-        const initPromise = init({ loaded: true });
-        jest.advanceTimersByTime(1000);
-        await expect(initPromise).resolves.toBeUndefined();
+    it("resolves init without options", async () => {
+        await expect(init()).resolves.toBeUndefined();
     });
 
-    it("should reject init function", async () => {
-        const initPromise = init({ loaded: false });
-        jest.advanceTimersByTime(1000);
-        await expect(initPromise).rejects.toThrow();
+    it.each([true, false])("resolves init with loaded set to %s", async loaded => {
+        await expect(init({ loaded })).resolves.toBeUndefined();
     });
 
-    it("should resolve ready function", async () => {
-        const readyPromise = ready();
-        jest.advanceTimersByTime(1000);
-        await expect(readyPromise).resolves.toBeUndefined();
+    it("resolves ready", async () => {
+        await expect(ready()).resolves.toBeUndefined();
     });
 
     it("should call notifyLoadSucceeded without errors", () => {
         expect(() => notifyLoadSucceeded()).not.toThrow();
     });
 
-    it("should resolve notifyLoadFailed function", async () => {
-        const error = "Mock error";
-        const notifyLoadFailedPromise = notifyLoadFailed(error);
-        jest.advanceTimersByTime(1000);
-        await expect(notifyLoadFailedPromise).resolves.toBeUndefined();
+    it("resolves notifyLoadFailed for a message and for an error", async () => {
+        await expect(notifyLoadFailed("Mock error")).resolves.toBeUndefined();
+        await expect(notifyLoadFailed(new Error("Mock error"))).resolves.toBeUndefined();
+    });
+
+    it("starts no timer in init, ready or notifyLoadFailed", async () => {
+        const setTimeoutSpy = jest.spyOn(globalThis, "setTimeout");
+        await init();
+        await ready();
+        await notifyLoadFailed("Mock error");
+        expect(setTimeoutSpy).not.toHaveBeenCalled();
+        setTimeoutSpy.mockRestore();
     });
 
     it("should return mock configuration", () => {
