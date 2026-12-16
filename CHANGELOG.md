@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
+- `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+
+### Changed
+
+- `AlertRestClient.createAlertExploitability` follows 5.282: the request carries one `assessment`, and the result is the exploitability history of the alert on that Git ref, with the new assessment first.
+- The seeded `PipelineGeneralSettings` carries `allowProjectsToEnablePipelineFailureAnalysis`, `projectPipelineFailureAnalysisEnabled` and `restrictEolNodeVersions`, all `false`. 5.282 made the three fields required.
+
+### Removed
+
+- `AlertRestClient.getAlertExploitabilityList` and the `triage` field on draft alerts. 5.282 removed both from the real client. Through `getClient`, the method still exists on 5.281 and resolves to `undefined`.
+
 ## [2.2.1] - 2026-11-23
 
 ### Fixed

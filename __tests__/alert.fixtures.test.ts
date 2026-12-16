@@ -1,7 +1,10 @@
 import {
+    AlertTriageDisposition,
+    AlertTriageUrgency,
     AlertType,
     AlertValidationRequestStatus,
     AlertValidityStatus,
+    AssessmentKind,
     AutofixRequestFailedReason,
     AutofixRequestStatus,
     DependencyKind,
@@ -15,21 +18,30 @@ import {
     alertInstances,
     alerts,
     alertsMetadata,
+    ASSESSMENT_KIND_INITIAL_SCANNER,
+    ASSESSMENT_KIND_PROVIDER,
+    assessmentsByAlert,
     autofixRequests,
     branches,
     CODE_TOOL,
     DEFAULT_BRANCH,
     DEPENDENCY_TOOL,
+    DISPOSITION_FIX,
     DRAFT_STATE,
+    DRAFT_SUBMISSION_ID,
     draftAlerts,
     jobs,
     makeAlert,
     makeAlertAnalysisInstance,
+    makeAlertExploitability,
     makeAlertJob,
     makeAlertMetadata,
     makeAnalysisConfiguration,
     makeAnalysisInstance,
     makeAnalysisResult,
+    makeAssessmentDetail,
+    makeAssessmentEvidence,
+    makeAssessmentSummary,
     makeAutofixRequest,
     makeBranch,
     makeBuffer,
@@ -54,6 +66,7 @@ import {
     SECRET_PLACEHOLDER,
     SECRET_TOOL,
     tools,
+    URGENCY_ROUTINE,
     uxFilters
 } from "../azure-devops-extension-api/alert/Data";
 import { advSecProjectIds, repositories } from "../azure-devops-extension-api/git/Data";
@@ -61,6 +74,88 @@ import { advSecProjectIds, repositories } from "../azure-devops-extension-api/gi
 describe("alert fixtures", () => {
     it("matches the draft state of the installed release", () => {
         expect(DRAFT_STATE).toBe(State.Draft);
+    });
+
+    it("matches the assessment enums of the installed release", () => {
+        expect(ASSESSMENT_KIND_PROVIDER).toBe(AssessmentKind.AssessmentProvider);
+        expect(ASSESSMENT_KIND_INITIAL_SCANNER).toBe(AssessmentKind.InitialScanner);
+        expect(DISPOSITION_FIX).toBe(AlertTriageDisposition.Fix);
+        expect(URGENCY_ROUTINE).toBe(AlertTriageUrgency.Routine);
+    });
+
+    it("makes assessment evidence without the fields the service does not store", () => {
+        const evidence = makeAssessmentEvidence();
+        expect(evidence.evidenceId).toMatch(/^\d+$/);
+        expect(evidence.axis).toBe("classification");
+        expect(evidence.title).toBeUndefined();
+        expect(evidence.url).toBeUndefined();
+        expect(makeAssessmentEvidence().evidenceId).not.toBe(evidence.evidenceId);
+    });
+
+    it("makes a provider assessment by default", () => {
+        const scope = { alertId: 12, gitRef: DEFAULT_BRANCH };
+        const assessment = makeAssessmentDetail(scope);
+        expect(assessment.scope).toBe(scope);
+        expect(assessment.kind).toBe(AssessmentKind.AssessmentProvider);
+        expect(assessment.provider.name).toBe("SIFT");
+        expect(assessment.disposition).toBe(AlertTriageDisposition.Fix);
+        expect(assessment.urgency).toBe(AlertTriageUrgency.Routine);
+        expect(assessment.createdDate).toBe(assessment.evaluatedAt);
+        expect(assessment.evidence).toHaveLength(1);
+        expect(assessment.dimensions).toEqual([]);
+        expect(assessment.properties).toEqual({});
+        expect(assessment.exploitable).toBeUndefined();
+        expect(assessment.externalReferenceId).toBeUndefined();
+        expect(assessment.commitId).toMatch(/^[0-9a-f]{40}$/);
+        expect(makeAssessmentDetail(scope).alertAssessmentId).not.toBe(assessment.alertAssessmentId);
+    });
+
+    it("makes an initial scanner assessment evaluated at the given time", () => {
+        const evaluatedAt = new Date("2026-12-01T00:00:00Z");
+        const assessment = makeAssessmentDetail(
+            { alertId: 12, gitRef: DEFAULT_BRANCH },
+            ASSESSMENT_KIND_INITIAL_SCANNER,
+            evaluatedAt
+        );
+        expect(assessment.kind).toBe(AssessmentKind.InitialScanner);
+        expect(assessment.provider.name).toBe(CODE_TOOL);
+        expect(assessment.evaluatedAt).toBe(evaluatedAt);
+    });
+
+    it("summarizes an assessment", () => {
+        const assessment = makeAssessmentDetail({ alertId: 12, gitRef: "refs/heads/develop" });
+        expect(makeAssessmentSummary(assessment)).toEqual({
+            alertAssessmentId: assessment.alertAssessmentId,
+            evaluatedAt: assessment.evaluatedAt,
+            gitRef: "refs/heads/develop",
+            kind: assessment.kind,
+            provider: assessment.provider
+        });
+    });
+
+    it("names the SARIF submission only for a history with an initial scanner assessment", () => {
+        const scope = { alertId: 12, gitRef: DEFAULT_BRANCH };
+        const provider = makeAssessmentDetail(scope);
+        const scanner = makeAssessmentDetail(scope, ASSESSMENT_KIND_INITIAL_SCANNER);
+        expect(makeAlertExploitability(12, DEFAULT_BRANCH, [provider, scanner])).toEqual({
+            alertId: 12,
+            assessments: [provider, scanner],
+            gitRef: DEFAULT_BRANCH,
+            sarifSubmissionId: DRAFT_SUBMISSION_ID
+        });
+        expect(makeAlertExploitability(12, DEFAULT_BRANCH, [provider]).sarifSubmissionId).toBeUndefined();
+        expect(makeAlertExploitability(12, DEFAULT_BRANCH, []).sarifSubmissionId).toBeUndefined();
+    });
+
+    it("seeds the assessments of one code alert, newest first", () => {
+        expect([...assessmentsByAlert.keys()]).toEqual([alerts[3].alertId]);
+        const [latest, initial] = assessmentsByAlert.get(alerts[3].alertId)!;
+        expect(latest.kind).toBe(AssessmentKind.AssessmentProvider);
+        expect(initial.kind).toBe(AssessmentKind.InitialScanner);
+        expect(latest.evaluatedAt.getTime()).toBeGreaterThan(initial.evaluatedAt.getTime());
+        expect(latest.scope).toEqual({ alertId: alerts[3].alertId, gitRef: DEFAULT_BRANCH });
+        expect(initial.scope).toEqual(latest.scope);
+        expect(latest.alertAssessmentId).not.toBe(initial.alertAssessmentId);
     });
 
     it("makes a buffer holding the text", () => {
