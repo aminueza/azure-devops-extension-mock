@@ -29,22 +29,13 @@ export enum HostType {
  * Mocking SDK's init function to return
  * resolve(successful execution/init) to activate the .then block
  */
-export const init = (options?: IExtensionInitOptions): Promise<void> => {
-    return new Promise((resolve, reject) =>
-        options?.loaded
-            ? setTimeout(() => resolve(), 1000)
-            : reject(new Error('Initialization failed because "loaded" is not set to true.'))
-    );
-};
+export const init = (_options?: IExtensionInitOptions): Promise<void> => Promise.resolve();
 
 /**
  * Mocking SDK.ready() to return
  * resolve(successful execution/init) to activate the .then block
- * timeout to simulate a long running operation
  */
-export const ready = (): Promise<void> => {
-    return new Promise(resolve => setTimeout(() => resolve(), 1000));
-};
+export const ready = (): Promise<void> => Promise.resolve();
 
 /**
  * Mocking SDK.notifyLoadSucceeded does nothing
@@ -53,11 +44,8 @@ export const notifyLoadSucceeded = () => {};
 
 /**
  * Mocking SDK.notifyLoadFailed does nothing
- * timeout to simulate a long running operation
  * */
-export const notifyLoadFailed = (_: Error | string): Promise<void> => {
-    return new Promise(resolve => setTimeout(() => resolve(), 1000));
-};
+export const notifyLoadFailed = (_: Error | string): Promise<void> => Promise.resolve();
 
 /**
  * Mocking SDK.getConfiguration(), will return fix witInput parameters for all controls
