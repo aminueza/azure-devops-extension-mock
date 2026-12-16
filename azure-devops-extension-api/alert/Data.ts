@@ -40,48 +40,114 @@ import {
     ValidationRequestInfo,
     ValidationResult
 } from "azure-devops-extension-api/Alert";
+import { IdentityRef } from "azure-devops-extension-api/WebApi";
 import { makeIdentityRef } from "../core/Data";
 import { advSecProjectIds, repositories } from "../git/Data";
 
-export interface DraftAlertTriage {
-    decision: {
-        computedAt: Date;
-        disposition: string;
-        policyVersion: string;
-        severity: Severity;
-        urgency: string;
-    };
-    failureCode: string;
-    state: number;
+export type DraftAlert = Alert & { sarifSubmissionId: number };
+
+export interface AssessmentProvider {
+    name: string;
+    version: string;
 }
 
-export type DraftAlert = Alert & { sarifSubmissionId: number; triage: DraftAlertTriage };
+export interface AssessmentScope {
+    alertId: number;
+    gitRef: string;
+}
 
-export interface AlertExploitabilityEvidence {
-    evidenceId: number;
+export interface AssessmentDimension {
+    name: string;
+    properties: { [key: string]: unknown };
+    value: string;
+}
+
+export interface AssessmentEvidence {
+    axis: string;
+    evidenceId: string;
+    reasonCode: string;
     title: string;
     url: string;
 }
 
-export interface AlertExploitability {
-    createdBy: string;
-    createdByIdentity: ReturnType<typeof makeIdentityRef>;
+export interface AssessmentSeverity {
+    rating: string;
+    score: number;
+    system: string;
+}
+
+export interface AssessmentDetail {
+    alertAssessmentId: number;
+    attackPath: string;
+    classification: string;
+    commitId: string;
+    createdBy: IdentityRef;
     createdDate: Date;
-    evidence: AlertExploitabilityEvidence[];
-    exploitabilityId: number;
-    level: string;
-    properties: unknown;
+    dimensions: AssessmentDimension[];
+    disposition: number;
+    evaluatedAt: Date;
+    evidence: AssessmentEvidence[];
+    exploitable: boolean;
+    externalReferenceId: string;
+    kind: number;
+    missingEvidence: unknown[];
+    moduleRunId: string;
+    processingState: string;
+    properties: { [key: string]: string };
+    provider: AssessmentProvider;
+    providerExtensions: unknown;
+    scope: AssessmentScope;
+    severity: AssessmentSeverity;
+    submissionId: number;
+    urgency: number;
+}
+
+export interface AssessmentSummary {
+    alertAssessmentId: number;
+    evaluatedAt: Date;
+    gitRef: string;
+    kind: number;
+    provider: AssessmentProvider;
+}
+
+export interface AssessmentList {
+    assessments: AssessmentSummary[];
+    continuationToken: string;
+    scope: AssessmentScope;
+}
+
+export interface AlertExploitability {
+    alertId: number;
+    assessments: AssessmentDetail[];
+    gitRef: string;
     sarifSubmissionId: number;
 }
 
 export interface AlertExploitabilityCreateRequest {
-    evidence: Array<{ title: string; url: string }>;
-    level: number;
-    properties: unknown;
+    assessment: AssessmentDetail & AssessmentScope;
 }
 
-export const EXPLOITABILITY_LEVELS = ["Unknown", "NotExploitable", "Low", "Medium", "High"];
-export const TRIAGE_SUCCEEDED = 4;
+export interface Evidence {
+    evidenceId: string;
+    url: string;
+}
+
+export interface AssessmentDecisionResult {
+    alertId: number;
+    errors: unknown[];
+    externalReferenceId: string;
+    gitRef: string;
+    lifecycle: { previousState: string; reason: string; state: string };
+    recordedAt: Date;
+    replayed: boolean;
+    status: string;
+}
+
+export const ASSESSMENT_KIND_PROVIDER = 0;
+export const ASSESSMENT_KIND_INITIAL_SCANNER = 1;
+export const DISPOSITION_FIX = 1;
+export const URGENCY_ROUTINE = 3;
+export const DECISION_RECORDED = "recorded";
 export const DRAFT_SUBMISSION_ID = 7;
 
 export interface AlertJobArtifact {
@@ -448,52 +514,91 @@ export const alerts: Alert[] = [
     { ...makeCodeAlert(tools[2]), fixedDate: fake.date.recent(), severity: Severity.Warning, state: State.Fixed }
 ];
 
-export const makeDraftAlertTriage = (severity: Severity = Severity.High): DraftAlertTriage => ({
-    decision: {
-        computedAt: fake.date.recent(),
-        disposition: "TruePositive",
-        policyVersion: "1.0",
-        severity,
-        urgency: "Normal"
-    },
-    failureCode: "",
-    state: TRIAGE_SUCCEEDED
-});
-
 export const draftAlerts: DraftAlert[] = [
-    {
-        ...makeCodeAlert(tools[2]),
-        state: DRAFT_STATE,
-        sarifSubmissionId: DRAFT_SUBMISSION_ID,
-        triage: makeDraftAlertTriage()
-    },
+    { ...makeCodeAlert(tools[2]), state: DRAFT_STATE, sarifSubmissionId: DRAFT_SUBMISSION_ID },
     {
         ...makeCodeAlert(tools[2]),
         severity: Severity.Warning,
         state: DRAFT_STATE,
-        sarifSubmissionId: DRAFT_SUBMISSION_ID + 1,
-        triage: makeDraftAlertTriage(Severity.Warning)
+        sarifSubmissionId: DRAFT_SUBMISSION_ID + 1
     }
 ];
 
-export const makeAlertExploitability = (level: string): AlertExploitability => {
-    const createdByIdentity = makeIdentityRef();
-    return {
-        createdBy: createdByIdentity.displayName,
-        createdByIdentity,
-        createdDate: fake.date.recent(),
-        evidence: [
-            { evidenceId: fake.number.id(), title: "Reachable from a public endpoint", url: fake.internet.url() }
-        ],
-        exploitabilityId: fake.number.id(),
-        level,
-        properties: {},
-        sarifSubmissionId: DRAFT_SUBMISSION_ID
-    };
-};
+export const makeAssessmentEvidence = (): AssessmentEvidence => ({
+    axis: "classification",
+    evidenceId: String(fake.number.id()),
+    reasonCode: "reachable-from-public-endpoint",
+    title: fake.helpers.absent(),
+    url: fake.helpers.absent()
+});
 
-export const exploitabilitiesByAlert = new Map<number, AlertExploitability[]>([
-    [alerts[3].alertId, [makeAlertExploitability("High"), makeAlertExploitability("Low")]]
+export const makeAssessmentDetail = (
+    scope: AssessmentScope,
+    kind: number = ASSESSMENT_KIND_PROVIDER,
+    evaluatedAt: Date = fake.date.recent()
+): AssessmentDetail => ({
+    alertAssessmentId: fake.number.id(),
+    attackPath: "network",
+    classification: "true-positive",
+    commitId: fake.git.commitSha(),
+    createdBy: makeIdentityRef(),
+    createdDate: evaluatedAt,
+    dimensions: [],
+    disposition: DISPOSITION_FIX,
+    evaluatedAt,
+    evidence: [makeAssessmentEvidence()],
+    exploitable: fake.helpers.absent(),
+    externalReferenceId: fake.helpers.absent(),
+    kind,
+    missingEvidence: [],
+    moduleRunId: fake.string.uuid(),
+    processingState: "complete",
+    properties: {},
+    provider: { name: kind === ASSESSMENT_KIND_INITIAL_SCANNER ? CODE_TOOL : "SIFT", version: fake.system.semver() },
+    providerExtensions: {},
+    scope,
+    severity: { rating: "high", score: 8.1, system: "cvss" },
+    submissionId: fake.number.id(),
+    urgency: URGENCY_ROUTINE
+});
+
+export const makeAssessmentSummary = (assessment: AssessmentDetail): AssessmentSummary => ({
+    alertAssessmentId: assessment.alertAssessmentId,
+    evaluatedAt: assessment.evaluatedAt,
+    gitRef: assessment.scope.gitRef,
+    kind: assessment.kind,
+    provider: assessment.provider
+});
+
+export const makeAlertExploitability = (
+    alertId: number,
+    gitRef: string,
+    assessments: AssessmentDetail[]
+): AlertExploitability => ({
+    alertId,
+    assessments,
+    gitRef,
+    sarifSubmissionId: assessments.some(assessment => assessment.kind === ASSESSMENT_KIND_INITIAL_SCANNER)
+        ? DRAFT_SUBMISSION_ID
+        : fake.helpers.absent()
+});
+
+const ASSESSED_SCOPE: AssessmentScope = { alertId: alerts[3].alertId, gitRef: DEFAULT_BRANCH };
+const ASSESSED_AT = fake.date.recent();
+const DAY_MS = 86_400_000;
+
+export const assessmentsByAlert = new Map<number, AssessmentDetail[]>([
+    [
+        ASSESSED_SCOPE.alertId,
+        [
+            makeAssessmentDetail(ASSESSED_SCOPE, ASSESSMENT_KIND_PROVIDER, ASSESSED_AT),
+            makeAssessmentDetail(
+                ASSESSED_SCOPE,
+                ASSESSMENT_KIND_INITIAL_SCANNER,
+                new Date(ASSESSED_AT.getTime() - DAY_MS)
+            )
+        ]
+    ]
 ]);
 
 export const alertInstances: AlertAnalysisInstance[] = [

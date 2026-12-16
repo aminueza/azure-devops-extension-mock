@@ -233,6 +233,24 @@ describe("BuildRestClient mock attachments, logs and properties", () => {
         expect(result.enforceJobAuthScope).toBe(generalSettings.enforceJobAuthScope);
     });
 
+    it("seeds and echoes the pipeline failure analysis and Node.js settings", async () => {
+        expect(generalSettings.allowProjectsToEnablePipelineFailureAnalysis).toBe(false);
+        expect(generalSettings.projectPipelineFailureAnalysisEnabled).toBe(false);
+        expect(generalSettings.restrictEolNodeVersions).toBe(false);
+        const result = await client.updateBuildGeneralSettings(
+            {
+                ...generalSettings,
+                allowProjectsToEnablePipelineFailureAnalysis: true,
+                projectPipelineFailureAnalysisEnabled: true,
+                restrictEolNodeVersions: true
+            },
+            "proj"
+        );
+        expect(result.allowProjectsToEnablePipelineFailureAnalysis).toBe(true);
+        expect(result.projectPipelineFailureAnalysisEnabled).toBe(true);
+        expect(result.restrictEolNodeVersions).toBe(true);
+    });
+
     it("echoes the stricter run-related job auth scope setting", async () => {
         expect(generalSettings.enforceEvenStricterJobAuthScopeInRunRelatedApis).toBe(false);
         const result = await client.updateBuildGeneralSettings(

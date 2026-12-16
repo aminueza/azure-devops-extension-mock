@@ -521,6 +521,7 @@ export const optionDefinitions: BuildOptionDefinition[] = [
 ];
 
 export const makePipelineGeneralSettings = (): PipelineGeneralSettings => ({
+    allowProjectsToEnablePipelineFailureAnalysis: false,
     auditEnforceSettableVar: true,
     buildsEnabledForForks: true,
     disableClassicBuildPipelineCreation: false,
@@ -539,9 +540,11 @@ export const makePipelineGeneralSettings = (): PipelineGeneralSettings => ({
     enforceSettableVar: true,
     forkProtectionEnabled: true,
     isCommentRequiredForPullRequest: false,
+    projectPipelineFailureAnalysisEnabled: false,
     publishPipelineMetadata: false,
     requireCommentsForNonTeamMemberAndNonContributors: false,
     requireCommentsForNonTeamMembersOnly: false,
+    restrictEolNodeVersions: false,
     statusBadgesArePrivate: true
 });
 

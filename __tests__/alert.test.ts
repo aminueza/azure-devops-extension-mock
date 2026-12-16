@@ -4,9 +4,13 @@ import {
     AlertMetadataErrorPolicy,
     AlertRestClient,
     AlertStateUpdate,
+    AlertTriageDisposition,
+    AlertTriageUrgency,
     AlertType,
     AlertValidationRequestStatus,
     AlertValidityStatus,
+    AssessmentDecisionSubmissionItem,
+    AssessmentKind,
     AutofixCallbackRequest,
     AutofixCallbackStatus,
     AutofixRequestStatus,
@@ -24,14 +28,16 @@ import {
     alertInstances,
     alerts,
     alertsMetadata,
+    assessmentsByAlert,
     autofixRequests,
     branches,
+    DECISION_RECORDED,
+    DEFAULT_BRANCH,
     draftAlerts,
     DRAFT_SUBMISSION_ID,
-    EXPLOITABILITY_LEVELS,
-    exploitabilitiesByAlert,
-    TRIAGE_SUCCEEDED,
     jobs,
+    makeAssessmentDetail,
+    makeAssessmentSummary,
     makeRelationMetadata,
     SECRET_PLACEHOLDER,
     sarifUploadStatus,
@@ -41,6 +47,11 @@ import {
 const decode = (buffer: ArrayBuffer): any => JSON.parse(new TextDecoder().decode(buffer));
 
 const criteria = (partial: Partial<SearchCriteria>): SearchCriteria => partial as SearchCriteria;
+
+const decision = (partial: Partial<AssessmentDecisionSubmissionItem>): AssessmentDecisionSubmissionItem =>
+    partial as AssessmentDecisionSubmissionItem;
+
+const OTHER_BRANCH = "refs/heads/develop";
 
 describe("AlertRestClient mock", () => {
     beforeAll(() => {
@@ -357,7 +368,7 @@ describe("AlertRestClient mock", () => {
         }
     });
 
-    it("filters the draft alerts by SARIF submission and carries their triage", async () => {
+    it("filters the draft alerts by SARIF submission", async () => {
         const list = await client.getDraftAlerts(
             "proj",
             "repo",
@@ -368,51 +379,193 @@ describe("AlertRestClient mock", () => {
             "TriageSucceeded"
         );
         expect([...list]).toEqual([draftAlerts[1]]);
-        expect(list[0].triage.state).toBe(TRIAGE_SUCCEEDED);
-        expect(list[0].triage.decision.severity).toBe(draftAlerts[1].severity);
+        expect(list[0]).not.toHaveProperty("triage");
         expect([...(await client.getDraftAlerts("proj", "repo", undefined, undefined, undefined, 404))]).toEqual([]);
     });
 
-    it("records an exploitability assessment for an alert", async () => {
-        const assessment = await client.createAlertExploitability(
+    it("filters the draft alerts by branch and by id", async () => {
+        const drafts = async (ref?: string, alertIds?: number[]) => [
+            ...(await client.getDraftAlerts(
+                "proj",
+                "repo",
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                ref,
+                alertIds
+            ))
+        ];
+        await expect(drafts(DEFAULT_BRANCH)).resolves.toEqual(draftAlerts);
+        await expect(drafts("main")).resolves.toEqual(draftAlerts);
+        await expect(drafts(OTHER_BRANCH)).resolves.toEqual([]);
+        await expect(drafts(DEFAULT_BRANCH, [draftAlerts[1].alertId])).resolves.toEqual([draftAlerts[1]]);
+        await expect(drafts(DEFAULT_BRANCH, [])).resolves.toEqual(draftAlerts);
+        await expect(drafts(undefined, [404])).resolves.toEqual([]);
+    });
+
+    it("appends an exploitability assessment to the history of an alert", async () => {
+        const seeded = assessmentsByAlert.get(code.alertId)!;
+        const posted = {
+            ...makeAssessmentDetail({ alertId: 0, gitRef: "ignored" }),
+            alertAssessmentId: 0,
+            alertId: code.alertId,
+            externalReferenceId: "external-1",
+            gitRef: DEFAULT_BRANCH,
+            kind: AssessmentKind.InitialScanner
+        };
+        const result = await client.createAlertExploitability({ assessment: posted }, "proj", "repo", code.alertId);
+        expect(result.alertId).toBe(code.alertId);
+        expect(result.gitRef).toBe(DEFAULT_BRANCH);
+        expect(result.sarifSubmissionId).toBe(DRAFT_SUBMISSION_ID);
+        expect(result.assessments.slice(1)).toEqual(seeded);
+        const [created] = result.assessments;
+        expect(created.alertAssessmentId).not.toBe(0);
+        expect(created.createdBy.id).not.toBe(posted.createdBy.id);
+        expect(created.createdDate.getTime()).toBeGreaterThanOrEqual(seeded[0].createdDate.getTime());
+        expect(created.scope).toEqual({ alertId: code.alertId, gitRef: DEFAULT_BRANCH });
+        expect(created.externalReferenceId).toBe("external-1");
+        expect(created.kind).toBe(AssessmentKind.InitialScanner);
+        expect(created.evidence).toEqual(posted.evidence);
+        expect(created).not.toHaveProperty("alertId");
+        expect(created).not.toHaveProperty("gitRef");
+        expect(assessmentsByAlert.get(code.alertId)).toEqual(seeded);
+    });
+
+    it("defaults a posted assessment to the provider kind", async () => {
+        const result = await client.createAlertExploitability(
             {
-                evidence: [{ title: "Called from login", url: "https://example.com/trace" }],
-                level: 4,
-                properties: { source: "manual" }
+                assessment: {
+                    ...makeAssessmentDetail({ alertId: 404, gitRef: OTHER_BRANCH }),
+                    alertId: 404,
+                    gitRef: OTHER_BRANCH,
+                    kind: undefined as never
+                }
             },
             "proj",
             "repo",
-            code.alertId
+            404
         );
-        expect(assessment.level).toBe("High");
-        expect(assessment.evidence).toEqual([
-            {
-                title: "Called from login",
-                url: "https://example.com/trace",
-                evidenceId: assessment.evidence[0].evidenceId
-            }
-        ]);
-        expect(typeof assessment.evidence[0].evidenceId).toBe("number");
-        expect(assessment.properties).toEqual({ source: "manual" });
-        expect(assessment.createdBy).toBe(assessment.createdByIdentity.displayName);
-        const unknownLevel = await client.createAlertExploitability(
-            { evidence: [], level: 99 as never, properties: {} },
-            "proj",
-            "repo",
-            1
-        );
-        expect(unknownLevel.level).toBe(EXPLOITABILITY_LEVELS[0]);
+        expect(result.assessments).toHaveLength(1);
+        expect(result.assessments[0].kind).toBe(AssessmentKind.AssessmentProvider);
+        expect(result.gitRef).toBe(OTHER_BRANCH);
+        expect(result.sarifSubmissionId).toBeUndefined();
     });
 
-    it("lists the exploitability assessments of an alert", async () => {
-        const seeded = exploitabilitiesByAlert.get(code.alertId)!;
-        const list = await client.getAlertExploitabilityList("proj", "repo", code.alertId);
-        expect([...list]).toEqual(seeded);
-        expect(list.continuationToken).toBeNull();
-        expect([...(await client.getAlertExploitabilityList("proj", "repo", code.alertId, 1, "token"))]).toEqual([
-            seeded[0]
+    it("gets the exploitability history of an alert on a branch", async () => {
+        const seeded = assessmentsByAlert.get(code.alertId)!;
+        const history = await client.getAlertExploitability("proj", "repo", code.alertId);
+        expect(history).toEqual({
+            alertId: code.alertId,
+            assessments: seeded,
+            gitRef: DEFAULT_BRANCH,
+            sarifSubmissionId: DRAFT_SUBMISSION_ID
+        });
+        const first = await client.getAlertExploitability("proj", "repo", code.alertId, 1, "token", DEFAULT_BRANCH);
+        expect(first.assessments).toEqual([seeded[0]]);
+        expect(first.sarifSubmissionId).toBeUndefined();
+        const elsewhere = await client.getAlertExploitability(
+            "proj",
+            "repo",
+            code.alertId,
+            undefined,
+            undefined,
+            OTHER_BRANCH
+        );
+        expect(elsewhere.assessments).toEqual([]);
+        expect(elsewhere.gitRef).toBe(OTHER_BRANCH);
+        expect((await client.getAlertExploitability("proj", "repo", 404)).assessments).toEqual([]);
+    });
+
+    it("lists the assessment summaries of an alert", async () => {
+        const seeded = assessmentsByAlert.get(code.alertId)!;
+        const list = await client.getAlertAssessments("proj", "repo", code.alertId);
+        expect(list.assessments).toEqual(seeded.map(makeAssessmentSummary));
+        expect(list.assessments.map(summary => summary.kind)).toEqual([
+            AssessmentKind.AssessmentProvider,
+            AssessmentKind.InitialScanner
         ]);
-        expect([...(await client.getAlertExploitabilityList("proj", "repo", 404))]).toEqual([]);
+        expect(list.scope.alertId).toBe(code.alertId);
+        expect(list.continuationToken).toBeUndefined();
+        const limited = await client.getAlertAssessments("proj", "repo", code.alertId, 1, "token");
+        expect(limited.assessments).toEqual([makeAssessmentSummary(seeded[0])]);
+        expect((await client.getAlertAssessments("proj", "repo", 404)).assessments).toEqual([]);
+    });
+
+    it("gets a stored assessment by id and branch", async () => {
+        const [stored] = assessmentsByAlert.get(code.alertId)!;
+        await expect(
+            client.getAlertAssessment("proj", "repo", code.alertId, stored.alertAssessmentId, DEFAULT_BRANCH)
+        ).resolves.toBe(stored);
+    });
+
+    it("fabricates an assessment that is not stored", async () => {
+        const [stored] = assessmentsByAlert.get(code.alertId)!;
+        const unknown = await client.getAlertAssessment("proj", "repo", code.alertId, 404, DEFAULT_BRANCH);
+        expect(unknown.alertAssessmentId).toBe(404);
+        expect(unknown.scope).toEqual({ alertId: code.alertId, gitRef: DEFAULT_BRANCH });
+        const elsewhere = await client.getAlertAssessment(
+            "proj",
+            "repo",
+            code.alertId,
+            stored.alertAssessmentId,
+            OTHER_BRANCH
+        );
+        expect(elsewhere).not.toBe(stored);
+        expect(elsewhere.scope.gitRef).toBe(OTHER_BRANCH);
+        const noAlert = await client.getAlertAssessment("proj", "repo", 404, 1, DEFAULT_BRANCH);
+        expect(noAlert.scope.alertId).toBe(404);
+    });
+
+    it("records a batch of assessment decisions in request order", async () => {
+        const judge = {
+            engineVersion: "1.0.0",
+            name: "judge",
+            policyVersion: "2026-12",
+            resultSchemaVersion: "1.0",
+            runId: "run-1"
+        };
+        const response = await client.submitAssessmentDecisions(
+            {
+                contractVersion: "1.0",
+                decisions: [
+                    decision({ alertId: code.alertId, externalReferenceId: "decision-1", gitRef: DEFAULT_BRANCH }),
+                    decision({ alertId: dependency.alertId, externalReferenceId: "decision-2", gitRef: OTHER_BRANCH })
+                ],
+                judge
+            },
+            "proj",
+            "repo"
+        );
+        expect(response.results.map(result => [result.alertId, result.externalReferenceId, result.gitRef])).toEqual([
+            [code.alertId, "decision-1", DEFAULT_BRANCH],
+            [dependency.alertId, "decision-2", OTHER_BRANCH]
+        ]);
+        for (const result of response.results) {
+            expect(result.status).toBe(DECISION_RECORDED);
+            expect(result.replayed).toBe(false);
+            expect(result.errors).toEqual([]);
+            expect(result.recordedAt).toBeInstanceOf(Date);
+            expect(result.lifecycle).toBeUndefined();
+        }
+        const empty = await client.submitAssessmentDecisions(
+            { contractVersion: "1.0", decisions: [], judge },
+            "proj",
+            "repo"
+        );
+        expect(empty.results).toEqual([]);
+    });
+
+    it("uploads evidence and downloads it by id", async () => {
+        const first = await client.uploadEvidence(new ArrayBuffer(4), "proj", "repo", "trace.txt");
+        const second = await client.uploadEvidence("text", "proj", "repo", "trace.txt");
+        expect(first.evidenceId).toMatch(/^\d+$/);
+        expect(second.evidenceId).not.toBe(first.evidenceId);
+        expect(first.url.startsWith("https://")).toBe(true);
+        expect(first.url.endsWith(`/proj/_apis/Alert/repositories/repo/evidence/${first.evidenceId}`)).toBe(true);
+        const content = await client.downloadEvidence("proj", "repo", first.evidenceId);
+        expect(new TextDecoder().decode(content)).toBe(`evidence ${first.evidenceId}`);
     });
 
     it("limits the draft alerts with top", async () => {
@@ -549,15 +702,18 @@ describe("AlertRestClient mock", () => {
             assessmentId: `assessment-${alertId}`,
             attackPath: "network",
             classification: "true-positive",
+            commitId: "0123456789abcdef0123456789abcdef01234567",
             decisionEvidence: [{ axis: "reachability", evidenceIds: ["e1"], reasonCode: "reachable" }],
-            disposition: "fix",
+            disposition: AlertTriageDisposition.Fix,
             evaluatedAt: new Date("2026-10-01T00:00:00Z"),
+            externalReferenceId: `external-${alertId}`,
             gitRef: "refs/heads/main",
+            kind: AssessmentKind.AssessmentProvider,
             missingEvidence: [],
             processingState: "complete",
             providerExtensions: {},
             severity: { rating: "high", score: 8.1, system: "cvss" },
-            urgency: "now"
+            urgency: AlertTriageUrgency.Immediate
         });
         const module = { name: "triage", runId: "run-1", version: "1.0.0" };
         const receipt = await client.submitTriageSignals(

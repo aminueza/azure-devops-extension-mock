@@ -27,23 +27,32 @@ import {
 } from "azure-devops-extension-api/Alert";
 import { PagedList } from "azure-devops-extension-api/WebApi";
 import { fake } from "../common/fixtures";
+import { makeIdentityRef } from "../core/Data";
 import {
     AlertExploitability,
     AlertExploitabilityCreateRequest,
     AlertJob,
+    ASSESSMENT_KIND_PROVIDER,
+    AssessmentDecisionResult,
+    AssessmentDetail,
+    AssessmentList,
+    DECISION_RECORDED,
+    DEFAULT_BRANCH,
     DraftAlert,
-    EXPLOITABILITY_LEVELS,
-    exploitabilitiesByAlert,
-    makeAlertExploitability,
+    Evidence,
     alertInstances,
     alerts,
     alertsMetadata,
+    assessmentsByAlert,
     autofixRequests,
     branches,
     draftAlerts,
     jobs,
+    makeAlertExploitability,
     makeAlertJob,
     makeAlertMetadata,
+    makeAssessmentDetail,
+    makeAssessmentSummary,
     makeAutofixRequest,
     makeBuffer,
     makeCodeAlert,
@@ -66,6 +75,15 @@ interface TriageSignalReceipt {
     submissionId: number;
 }
 
+interface AssessmentDecisionSubmission {
+    contractVersion: string;
+    decisions: { alertId: number; externalReferenceId: string; gitRef: string }[];
+}
+
+interface AssessmentDecisionReceipts {
+    results: AssessmentDecisionResult[];
+}
+
 const findAlert = (alertId: number): Alert =>
     [...alerts, ...draftAlerts].find(a => a.alertId === alertId) ?? { ...makeCodeAlert(), alertId };
 
@@ -79,6 +97,12 @@ const page = <T>(items: T[], top?: number): PagedList<T> =>
 
 const wanted = <T>(values: T[] | undefined, value: T): boolean =>
     values === undefined || values.length === 0 || values.includes(value);
+
+const onBranch = (gitRef: string, ref?: string): boolean =>
+    ref === undefined || gitRef === ref || gitRef === `refs/heads/${ref}`;
+
+const assessmentsOn = (alertId: number, gitRef: string): AssessmentDetail[] =>
+    (assessmentsByAlert.get(alertId) ?? []).filter(assessment => assessment.scope.gitRef === gitRef);
 
 const applyState = (alert: Alert, update: AlertStateUpdate): Alert => ({
     ...alert,
@@ -262,35 +286,79 @@ export class MockAlertRestClient extends RestClientBase {
         _orderBy?: string,
         _continuationToken?: string,
         sarifSubmissionId?: number,
-        _triageState?: string
+        _triageState?: string,
+        ref?: string,
+        alertIds?: number[]
     ): Promise<PagedList<DraftAlert>> {
         const selected = draftAlerts.filter(
-            alert => sarifSubmissionId === undefined || alert.sarifSubmissionId === sarifSubmissionId
+            alert =>
+                (sarifSubmissionId === undefined || alert.sarifSubmissionId === sarifSubmissionId) &&
+                onBranch(alert.gitRef, ref) &&
+                wanted(alertIds, alert.alertId)
         );
         return Promise.resolve(page(selected, top));
     }
 
     createAlertExploitability(
-        assessment: AlertExploitabilityCreateRequest,
+        exploitability: AlertExploitabilityCreateRequest,
         _project: string,
         _repository: string,
-        _alertId: number
+        alertId: number
     ): Promise<AlertExploitability> {
-        return Promise.resolve({
-            ...makeAlertExploitability(EXPLOITABILITY_LEVELS[assessment.level] ?? EXPLOITABILITY_LEVELS[0]),
-            evidence: assessment.evidence.map(evidence => ({ ...evidence, evidenceId: fake.number.id() })),
-            properties: assessment.properties
-        });
+        const { alertId: _requestedAlertId, gitRef, ...posted } = exploitability.assessment;
+        const created: AssessmentDetail = {
+            ...posted,
+            alertAssessmentId: fake.number.id(),
+            createdBy: makeIdentityRef(),
+            createdDate: new Date(),
+            kind: posted.kind ?? ASSESSMENT_KIND_PROVIDER,
+            scope: { alertId, gitRef }
+        };
+        return Promise.resolve(makeAlertExploitability(alertId, gitRef, [created, ...assessmentsOn(alertId, gitRef)]));
     }
 
-    getAlertExploitabilityList(
+    getAlertExploitability(
         _project: string,
         _repository: string,
         alertId: number,
         top?: number,
-        _continuationToken?: string
-    ): Promise<PagedList<AlertExploitability>> {
-        return Promise.resolve(page(exploitabilitiesByAlert.get(alertId) ?? [], top));
+        _continuationToken?: string,
+        ref?: string
+    ): Promise<AlertExploitability> {
+        const gitRef = ref ?? DEFAULT_BRANCH;
+        const stored = assessmentsOn(alertId, gitRef);
+        return Promise.resolve(makeAlertExploitability(alertId, gitRef, stored.slice(0, top ?? stored.length)));
+    }
+
+    submitAssessmentDecisions(
+        submission: AssessmentDecisionSubmission,
+        _project: string,
+        _repository: string
+    ): Promise<AssessmentDecisionReceipts> {
+        return Promise.resolve({
+            results: submission.decisions.map(({ alertId, externalReferenceId, gitRef }) => ({
+                alertId,
+                errors: [],
+                externalReferenceId,
+                gitRef,
+                lifecycle: fake.helpers.absent(),
+                recordedAt: new Date(),
+                replayed: false,
+                status: DECISION_RECORDED
+            }))
+        });
+    }
+
+    downloadEvidence(_project: string, _repository: string, evidenceId: string): Promise<ArrayBuffer> {
+        return Promise.resolve(makeBuffer(`evidence ${evidenceId}`));
+    }
+
+    uploadEvidence(_content: unknown, project: string, repository: string, _fileName: string): Promise<Evidence> {
+        const evidenceId = String(fake.number.id());
+        return Promise.resolve({
+            evidenceId,
+            url: `${fake.internet.url()}/${project}/_apis/Alert/repositories/${repository}/evidence/${evidenceId}`
+        });
     }
 
     uploadSarifToGitHub(
@@ -378,6 +446,36 @@ export class MockAlertRestClient extends RestClientBase {
 
     uploadOrgSarif(_content: string): Promise<number> {
         return Promise.resolve(fake.number.id());
+    }
+
+    getAlertAssessment(
+        _project: string,
+        _repository: string,
+        alertId: number,
+        alertAssessmentId: number,
+        ref: string
+    ): Promise<AssessmentDetail> {
+        return Promise.resolve(
+            assessmentsOn(alertId, ref).find(assessment => assessment.alertAssessmentId === alertAssessmentId) ?? {
+                ...makeAssessmentDetail({ alertId, gitRef: ref }),
+                alertAssessmentId
+            }
+        );
+    }
+
+    getAlertAssessments(
+        _project: string,
+        _repository: string,
+        alertId: number,
+        top?: number,
+        _continuationToken?: string
+    ): Promise<AssessmentList> {
+        const stored = assessmentsByAlert.get(alertId) ?? [];
+        return Promise.resolve({
+            assessments: stored.slice(0, top ?? stored.length).map(makeAssessmentSummary),
+            continuationToken: fake.helpers.absent(),
+            scope: { alertId, gitRef: fake.helpers.absent() }
+        });
     }
 
     submitTriageSignals(
