@@ -225,7 +225,6 @@ describe("package manifest", () => {
             }
         }
         expect(counts).toEqual({
-            [path.join("azure-devops-extension-api", "common", "CommonServices.ts")]: 1,
             [path.join("azure-devops-extension-api", "common", "fixtures.ts")]: 1
         });
     });

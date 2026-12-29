@@ -8,11 +8,18 @@ const track = (list: unknown[]): void => {
     }
 };
 
+const resetListeners: Array<() => void> = [];
+
+export const onReset = (listener: () => void): void => {
+    resetListeners.push(listener);
+};
+
 const reset = (): void => {
     for (const [list, original] of snapshots) {
         list.splice(0, list.length, ...original);
     }
     snapshots.clear();
+    resetListeners.forEach(listener => listener());
 };
 
 export const stateful = {

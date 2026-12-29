@@ -1,9 +1,5 @@
 import {
-    ExtensionDataCollection,
     IDialogOptions,
-    IDocumentOptions,
-    IExtensionDataManager,
-    IExtensionDataService,
     IGlobalDialog,
     IGlobalMessageBanner,
     IGlobalMessagesService,
@@ -173,60 +169,4 @@ export const MockGlobalMessagesService: IGlobalMessagesService = {
     }
 };
 
-export const MockExtensionDataManager: IExtensionDataManager = {
-    getValue: async <T>(key: string, documentOptions?: IDocumentOptions | undefined): Promise<T> => {
-        console.log(`Getting value for key: ${key}, document options: ${JSON.stringify(documentOptions)}`);
-        return fake.lorem.word() as unknown as T;
-    },
-    setValue: async <T>(key: string, value: T, documentOptions?: IDocumentOptions): Promise<T> => {
-        console.log(
-            `Setting value for key: ${key} to: ${value} with document options: ${JSON.stringify(documentOptions)}`
-        );
-        return value;
-    },
-    getDocument: async (collectionName: string, id: string, documentOptions?: IDocumentOptions) => {
-        console.log(
-            `Getting document with ID: ${id} from collection: ${collectionName} with document options: ${JSON.stringify(documentOptions)}`
-        );
-        return Promise.resolve(fake.lorem.paragraph());
-    },
-    getDocuments: async (collectionName: string, documentOptions?: IDocumentOptions) => {
-        console.log(
-            `Getting documents from collection: ${collectionName} with document options: ${JSON.stringify(documentOptions)}`
-        );
-        return Promise.resolve([fake.lorem.paragraph()]);
-    },
-    setDocument: async (content: string) => {
-        console.log(`Setting document to: ${content}`);
-    },
-    queryCollections: async (collections: ExtensionDataCollection[]) => {
-        console.log(`Querying collections: ${JSON.stringify(collections)}`);
-        return collections;
-    },
-    queryCollectionsByName: async (collectionNames: string[]) => {
-        console.log(`Querying collections by name: ${JSON.stringify(collectionNames)}`);
-        return collectionNames.map(collectionName => ({
-            collectionName,
-            scopeType: "Default",
-            scopeValue: "Current",
-            documents: [fake.lorem.paragraph()]
-        }));
-    },
-    createDocument: async (content: string) => {
-        console.log(`Creating document with content: ${content}`);
-        return fake.lorem.word();
-    },
-    deleteDocument: async (documentId: string) => {
-        console.log(`Deleting document with ID: ${documentId}`);
-    },
-    updateDocument: async (documentId: string, content: string) => {
-        console.log(`Updating document with ID: ${documentId} to: ${content}`);
-    }
-};
-
-export const MockExtensionDataService: IExtensionDataService = {
-    getExtensionDataManager(extensionId: string, accessToken: string) {
-        console.log(`Getting extension data manager for extension ID: ${extensionId} and access token: ${accessToken}`);
-        return Promise.resolve(MockExtensionDataManager);
-    }
-};
+export { MockExtensionDataManager, MockExtensionDataService } from "./extensionData";

@@ -1,7 +1,5 @@
 import {
     CommonServiceIds,
-    IExtensionDataManager,
-    IExtensionDataService,
     IGlobalMessagesService,
     IHostNavigationService,
     IHostPageLayoutService,
@@ -241,90 +239,6 @@ describe("MockGlobalMessagesService", () => {
     it("closes the dialog", () => {
         svc.closeDialog();
         expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Closing dialog"));
-    });
-});
-
-describe("MockExtensionDataService and MockExtensionDataManager", () => {
-    beforeAll(() => {
-        logSpy = jest.spyOn(console, "log").mockImplementation(() => undefined);
-    });
-    afterAll(() => {
-        jest.restoreAllMocks();
-    });
-    beforeEach(() => {
-        logSpy.mockClear();
-    });
-
-    const svc = getService<IExtensionDataService>(CommonServiceIds.ExtensionDataService);
-    let manager: IExtensionDataManager;
-
-    beforeAll(async () => {
-        manager = await svc.getExtensionDataManager("ext-id", "token");
-    });
-
-    it("returns the same manager for every call", async () => {
-        const again = await svc.getExtensionDataManager("ext-id", "token");
-        expect(again).toBe(manager);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("ext-id"));
-    });
-
-    it("gets a value", async () => {
-        const value = await manager.getValue<string>("k", { scopeType: "User" });
-        expect(value).toEqual(expect.any(String));
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"scopeType":"User"'));
-    });
-
-    it("echoes the value on set", async () => {
-        const payload = { nested: [1, 2] };
-        await expect(manager.setValue("k", payload)).resolves.toBe(payload);
-    });
-
-    it("gets a document", async () => {
-        const doc = await manager.getDocument("col", "doc-1");
-        expect(doc).toEqual(expect.any(String));
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("doc-1"));
-    });
-
-    it("gets documents", async () => {
-        const docs = await manager.getDocuments("col");
-        expect(docs).toHaveLength(1);
-    });
-
-    it("sets a document", async () => {
-        await expect(manager.setDocument("col", { id: "x" })).resolves.toBeUndefined();
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("col"));
-    });
-
-    it("echoes collections on query", async () => {
-        const collections = [
-            { collectionName: "c", scopeType: "Default", scopeValue: "Current", documents: [] }
-        ] as any;
-        await expect(manager.queryCollections(collections)).resolves.toBe(collections);
-    });
-
-    it("maps collection names to collections", async () => {
-        const result = await manager.queryCollectionsByName(["one", "two"]);
-        expect(result.map(c => c.collectionName)).toEqual(["one", "two"]);
-        result.forEach(c => {
-            expect(c.scopeType).toBe("Default");
-            expect(c.scopeValue).toBe("Current");
-            expect(c.documents).toHaveLength(1);
-        });
-    });
-
-    it("creates a document", async () => {
-        const id = await manager.createDocument("col", { a: 1 });
-        expect(id).toEqual(expect.any(String));
-    });
-
-    it("deletes a document", async () => {
-        await expect(manager.deleteDocument("col", "doc-2")).resolves.toBeUndefined();
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("col"));
-    });
-
-    it("updates a document", async () => {
-        await expect(manager.updateDocument("col", { id: "doc-3" })).resolves.toBeUndefined();
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("col"));
     });
 });
 

@@ -168,6 +168,8 @@ export function getClient<T extends object>(
 
 export { mockClient, registerMockClient, getRegisteredMockClient, MockOverrides };
 export { stateful } from "./common/state";
+export { resetExtensionData } from "./common/extensionData";
+export type { ExtensionDocument } from "./common/extensionData";
 
 // Re-export mock clients for direct import.
 export {
