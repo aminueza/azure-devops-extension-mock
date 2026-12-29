@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- More reads follow the writes in the stateful mode. In Git, `getThreads` lists the stored threads, `updateRefs` also changes what `getBranches` and `getBranch` return, and `updateRef` stores the lock on the ref. A pull request created in the mode has its own threads, reviewers, labels and statuses. In WorkItemTracking, `createWorkItem` and `updateWorkItem` record a revision and an update that `getRevisions`, `getRevision`, `getUpdates` and `getUpdate` return, and `getRootNodes` shows created, updated and deleted classification nodes. In Build, a build or definition created in the mode has its own tags and artifacts, and the general settings, build settings, retention settings and the property bags of builds and definitions are stored. Nothing changes while the mode is off.
 - `AlertRestClient.createAlertExploitability` follows 5.282: the request carries one `assessment`, and the result is the exploitability history of the alert on that Git ref, with the new assessment first.
 - The seeded `PipelineGeneralSettings` carries `allowProjectsToEnablePipelineFailureAnalysis`, `projectPipelineFailureAnalysisEnabled` and `restrictEolNodeVersions`, all `false`. 5.282 made the three fields required.
 - `SDK.init` resolves for every value of `loaded`, and also without options, as the real SDK does. It rejected unless `loaded` was `true`. A test that expects the rejection must change.

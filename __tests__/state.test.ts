@@ -1,4 +1,4 @@
-import { forget, remember, stateful } from "../azure-devops-extension-api/common/state";
+import { everyOwn, forget, keep, own, remember, stateful } from "../azure-devops-extension-api/common/state";
 import * as api from "../azure-devops-extension-api";
 
 describe("stateful mode", () => {
@@ -57,6 +57,49 @@ describe("stateful mode", () => {
         expect(stateful.isEnabled()).toBe(false);
         remember(list, { id: 3 });
         expect(list).toEqual([{ id: 1 }]);
+    });
+
+    it("keeps no value of its own while the mode is off", () => {
+        const seed = [1];
+        const value = [2];
+        expect(keep(seed, value, "a")).toBe(value);
+        expect(own(seed, "a")).toBe(seed);
+        expect(everyOwn(seed)).toEqual([seed]);
+    });
+
+    it("keeps one value for each key of a seed once enabled", () => {
+        const seed = { name: "seed" };
+        const first = { name: "first" };
+        const second = { name: "second" };
+        stateful.enable();
+        expect(own(seed)).toBe(seed);
+        expect(own(seed, 7)).toBe(seed);
+        expect(everyOwn(seed)).toEqual([seed]);
+        expect(keep(seed, first)).toBe(first);
+        expect(keep(seed, second, 7)).toBe(second);
+        expect(own(seed)).toBe(first);
+        expect(own(seed, 7)).toBe(second);
+        expect(own(seed, 8)).toBe(seed);
+        expect(everyOwn(seed)).toEqual([seed, first, second]);
+        keep(seed, seed, 7);
+        expect(own(seed, 7)).toBe(seed);
+    });
+
+    it("drops the kept values on reset and on disable", () => {
+        const seed = [1];
+        const list = [2];
+        stateful.enable();
+        keep(seed, list, "a");
+        remember(list, 3);
+        expect(own(seed, "a")).toEqual([2, 3]);
+        stateful.reset();
+        expect(own(seed, "a")).toBe(seed);
+        expect(everyOwn(seed)).toEqual([seed]);
+        keep(seed, list, "a");
+        stateful.disable();
+        expect(own(seed, "a")).toBe(seed);
+        stateful.enable();
+        expect(own(seed, "a")).toBe(seed);
     });
 
     it("is exported from the package root", () => {

@@ -1,6 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
-import { forget, freshId, remember, stateful, stored } from "../common/state";
+import { forget, freshId, keep, own, remember, stateful, stored } from "../common/state";
 import {
     AdvSecEnablementStatus,
     AdvSecEnablementUpdate,
@@ -168,6 +168,7 @@ const applyPropertyPatch = (base: Record<string, unknown>, patchDocument: JsonPa
 
 const removeOperation = 1;
 const deletedObjectId = /^0+$/;
+const branchPrefix = "refs/heads/";
 const allRepositoriesId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 
 const removedIds = (patchDocument: JsonPatchDocument): number[] =>
@@ -178,15 +179,16 @@ const removedIds = (patchDocument: JsonPatchDocument): number[] =>
 const upsert = <T>(list: T[], item: T, same: (existing: T) => boolean): T[] =>
     list.some(same) ? list.map(existing => (same(existing) ? item : existing)) : [...list, item];
 
-const rewriteComments = (threadId: number, change: (comments: Comment[]) => Comment[]): void => {
-    const thread = pullRequestThreads.find(item => item.id === threadId);
+const rewriteComments = (pullRequestId: number, threadId: number, change: (comments: Comment[]) => Comment[]): void => {
+    const threads = own(pullRequestThreads, pullRequestId);
+    const thread = threads.find(item => item.id === threadId);
     if (thread) {
-        remember(pullRequestThreads, { ...thread, comments: change(thread.comments) }, item => item.id === threadId);
+        remember(threads, { ...thread, comments: change(thread.comments) }, item => item.id === threadId);
     }
 };
 
-const nextCommentId = (threadId: number): number => {
-    const thread = pullRequestThreads.find(item => item.id === threadId);
+const nextCommentId = (pullRequestId: number, threadId: number): number => {
+    const thread = own(pullRequestThreads, pullRequestId).find(item => item.id === threadId);
     return stateful.isEnabled() && thread ? Math.max(0, ...thread.comments.map(comment => comment.id)) + 1 : 1;
 };
 
@@ -194,8 +196,10 @@ const applyRefUpdate = (update: GitRefUpdate): void => {
     if (!stateful.isEnabled()) {
         return;
     }
+    const branchName = update.name.startsWith(branchPrefix) ? update.name.slice(branchPrefix.length) : undefined;
     if (deletedObjectId.test(update.newObjectId)) {
         forget(refs, ref => ref.name === update.name);
+        forget(branches, branch => branch.name === branchName);
         return;
     }
     const found = refs.find(ref => ref.name === update.name);
@@ -204,6 +208,20 @@ const applyRefUpdate = (update: GitRefUpdate): void => {
         { ...(found ?? makeGitRef(update.name)), objectId: update.newObjectId },
         ref => ref.name === update.name
     );
+    if (branchName !== undefined) {
+        const branch = branches.find(existing => existing.name === branchName) ?? makeBranchStats(branchName);
+        remember(
+            branches,
+            { ...branch, commit: { ...branch.commit, commitId: update.newObjectId } },
+            existing => existing.name === branchName
+        );
+    }
+};
+
+const lockRef = (lock: GitRefUpdate, filter: string): GitRef => {
+    const name = `refs/${filter}`;
+    const found = refs.find(ref => ref.name === name);
+    return remember(refs, { ...(found ?? makeGitRef(name)), isLocked: lock.isLocked }, ref => ref.name === name);
 };
 
 const resolveConflicts = (source: GitConflict[], conflictUpdates: GitConflict[]): GitConflictUpdateResult[] =>
@@ -328,8 +346,8 @@ export class MockGitRestClient extends RestClientBase {
         return Promise.resolve(page);
     }
 
-    updateRef(): Promise<GitRef> {
-        return Promise.resolve(makeGitRef());
+    updateRef(newRefInfo: GitRefUpdate, _repositoryId: string, filter: string): Promise<GitRef> {
+        return Promise.resolve(stateful.isEnabled() ? lockRef(newRefInfo, filter) : makeGitRef());
     }
 
     getBranches(_repositoryId: string, _project?: string): Promise<GitBranchStats[]> {
@@ -410,6 +428,11 @@ export class MockGitRestClient extends RestClientBase {
             ...gitPullRequestToCreate,
             pullRequestId: gitPullRequestToCreate.pullRequestId ?? freshId(drawn.pullRequestId)
         };
+        keep(pullRequestThreads, [], created.pullRequestId);
+        keep(pullRequestReviewers, [], created.pullRequestId);
+        keep(pullRequestLabels, [], created.pullRequestId);
+        keep(pullRequestStatuses, [], created.pullRequestId);
+        keep(pullRequestIterationStatuses, [], created.pullRequestId);
         return Promise.resolve(remember(pullRequests, created, p => p.pullRequestId === created.pullRequestId));
     }
 
@@ -431,22 +454,26 @@ export class MockGitRestClient extends RestClientBase {
         );
     }
 
-    getThreads(_repositoryId: string, _pullRequestId: number): Promise<GitPullRequestCommentThread[]> {
-        return Promise.resolve([makeCommentThread()]);
+    getThreads(_repositoryId: string, pullRequestId: number): Promise<GitPullRequestCommentThread[]> {
+        return Promise.resolve(
+            stateful.isEnabled() ? [...own(pullRequestThreads, pullRequestId)] : [makeCommentThread()]
+        );
     }
 
     createThread(
         commentThread: GitPullRequestCommentThread,
         _repositoryId: string,
-        _pullRequestId: number
+        pullRequestId: number
     ): Promise<GitPullRequestCommentThread> {
         const created = { ...makeCommentThread(), ...commentThread };
-        return Promise.resolve(remember(pullRequestThreads, created, thread => thread.id === created.id));
+        return Promise.resolve(
+            remember(own(pullRequestThreads, pullRequestId), created, thread => thread.id === created.id)
+        );
     }
 
-    createComment(comment: Comment, _repositoryId: string, _pullRequestId: number, threadId: number): Promise<Comment> {
-        const created = { ...comment, id: comment.id ?? nextCommentId(threadId) };
-        rewriteComments(threadId, comments => upsert(comments, created, item => item.id === created.id));
+    createComment(comment: Comment, _repositoryId: string, pullRequestId: number, threadId: number): Promise<Comment> {
+        const created = { ...comment, id: comment.id ?? nextCommentId(pullRequestId, threadId) };
+        rewriteComments(pullRequestId, threadId, comments => upsert(comments, created, item => item.id === created.id));
         return Promise.resolve(created);
     }
 
@@ -973,32 +1000,32 @@ export class MockGitRestClient extends RestClientBase {
 
     getPullRequestReviewers(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string
     ): Promise<IdentityRefWithVote[]> {
-        return Promise.resolve(pullRequestReviewers);
+        return Promise.resolve(own(pullRequestReviewers, pullRequestId));
     }
 
     getPullRequestReviewer(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         reviewerId: string,
         _project?: string
     ): Promise<IdentityRefWithVote> {
-        const found = pullRequestReviewers.find(r => r.id === reviewerId);
+        const found = own(pullRequestReviewers, pullRequestId).find(r => r.id === reviewerId);
         return Promise.resolve(found ?? makeIdentityRefWithVote(reviewerId, 0));
     }
 
     createPullRequestReviewer(
         reviewer: IdentityRefWithVote,
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         reviewerId: string,
         _project?: string
     ): Promise<IdentityRefWithVote> {
         return Promise.resolve(
             remember(
-                pullRequestReviewers,
+                own(pullRequestReviewers, pullRequestId),
                 {
                     ...makeIdentityRefWithVote(reviewerId, 0),
                     ...reviewer,
@@ -1012,13 +1039,13 @@ export class MockGitRestClient extends RestClientBase {
     createPullRequestReviewers(
         reviewers: IdentityRef[],
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string
     ): Promise<IdentityRefWithVote[]> {
         return Promise.resolve(
             reviewers.map(reviewer =>
                 remember(
-                    pullRequestReviewers,
+                    own(pullRequestReviewers, pullRequestId),
                     {
                         ...makeIdentityRefWithVote(reviewer.id, 0),
                         ...reviewer
@@ -1032,12 +1059,12 @@ export class MockGitRestClient extends RestClientBase {
     createUnmaterializedPullRequestReviewer(
         reviewer: IdentityRefWithVote,
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string
     ): Promise<IdentityRefWithVote> {
         return Promise.resolve(
             remember(
-                pullRequestReviewers,
+                own(pullRequestReviewers, pullRequestId),
                 {
                     ...makeIdentityRefWithVote(reviewer.id, reviewer.vote),
                     ...reviewer,
@@ -1051,14 +1078,14 @@ export class MockGitRestClient extends RestClientBase {
     updatePullRequestReviewer(
         reviewer: IdentityRefWithVote,
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         reviewerId: string,
         _project?: string
     ): Promise<IdentityRefWithVote> {
-        const found = pullRequestReviewers.find(r => r.id === reviewerId);
+        const found = own(pullRequestReviewers, pullRequestId).find(r => r.id === reviewerId);
         return Promise.resolve(
             remember(
-                pullRequestReviewers,
+                own(pullRequestReviewers, pullRequestId),
                 {
                     ...(found ?? makeIdentityRefWithVote(reviewerId, 0)),
                     ...reviewer,
@@ -1072,13 +1099,13 @@ export class MockGitRestClient extends RestClientBase {
     updatePullRequestReviewers(
         patchVotes: IdentityRefWithVote[],
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string
     ): Promise<void> {
         patchVotes.forEach(patch => {
-            const found = pullRequestReviewers.find(r => r.id === patch.id);
+            const found = own(pullRequestReviewers, pullRequestId).find(r => r.id === patch.id);
             if (found) {
-                remember(pullRequestReviewers, { ...found, ...patch }, r => r.id === patch.id);
+                remember(own(pullRequestReviewers, pullRequestId), { ...found, ...patch }, r => r.id === patch.id);
             }
         });
         return Promise.resolve();
@@ -1086,45 +1113,47 @@ export class MockGitRestClient extends RestClientBase {
 
     deletePullRequestReviewer(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         reviewerId: string,
         _project?: string
     ): Promise<void> {
-        forget(pullRequestReviewers, r => r.id === reviewerId);
+        forget(own(pullRequestReviewers, pullRequestId), r => r.id === reviewerId);
         return Promise.resolve();
     }
 
     getPullRequestLabels(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string,
         _projectId?: string
     ): Promise<WebApiTagDefinition[]> {
-        return Promise.resolve(pullRequestLabels);
+        return Promise.resolve(own(pullRequestLabels, pullRequestId));
     }
 
     getPullRequestLabel(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         labelIdOrName: string,
         _project?: string,
         _projectId?: string
     ): Promise<WebApiTagDefinition> {
-        const found = pullRequestLabels.find(l => l.id === labelIdOrName || l.name === labelIdOrName);
+        const found = own(pullRequestLabels, pullRequestId).find(
+            l => l.id === labelIdOrName || l.name === labelIdOrName
+        );
         return Promise.resolve(found ?? makePullRequestLabel(labelIdOrName, labelIdOrName));
     }
 
     createPullRequestLabel(
         label: WebApiCreateTagRequestData,
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string,
         _projectId?: string
     ): Promise<WebApiTagDefinition> {
-        const found = pullRequestLabels.find(l => l.name === label.name);
+        const found = own(pullRequestLabels, pullRequestId).find(l => l.name === label.name);
         return Promise.resolve(
             remember(
-                pullRequestLabels,
+                own(pullRequestLabels, pullRequestId),
                 found ?? makePullRequestLabel(`label-${label.name}`, label.name),
                 l => l.name === label.name
             )
@@ -1133,64 +1162,64 @@ export class MockGitRestClient extends RestClientBase {
 
     deletePullRequestLabels(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         labelIdOrName: string,
         _project?: string,
         _projectId?: string
     ): Promise<void> {
-        forget(pullRequestLabels, l => l.id === labelIdOrName || l.name === labelIdOrName);
+        forget(own(pullRequestLabels, pullRequestId), l => l.id === labelIdOrName || l.name === labelIdOrName);
         return Promise.resolve();
     }
 
     getPullRequestStatus(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         statusId: number,
         _project?: string
     ): Promise<GitPullRequestStatus> {
-        const found = pullRequestStatuses.find(s => s.id === statusId);
+        const found = own(pullRequestStatuses, pullRequestId).find(s => s.id === statusId);
         return Promise.resolve(found ?? makePullRequestStatus(statusId, GitStatusState.NotSet, 1));
     }
 
     createPullRequestStatus(
         status: GitPullRequestStatus,
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string
     ): Promise<GitPullRequestStatus> {
         const created = {
             ...makePullRequestStatus(status.id, GitStatusState.Pending, status.iterationId),
             ...status
         };
-        return Promise.resolve(remember(pullRequestStatuses, created, s => s.id === created.id));
+        return Promise.resolve(remember(own(pullRequestStatuses, pullRequestId), created, s => s.id === created.id));
     }
 
     deletePullRequestStatus(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         statusId: number,
         _project?: string
     ): Promise<void> {
-        forget(pullRequestStatuses, s => s.id === statusId);
+        forget(own(pullRequestStatuses, pullRequestId), s => s.id === statusId);
         return Promise.resolve();
     }
 
     getPullRequestStatuses(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string
     ): Promise<GitPullRequestStatus[]> {
-        return Promise.resolve(pullRequestStatuses);
+        return Promise.resolve(own(pullRequestStatuses, pullRequestId));
     }
 
     updatePullRequestStatuses(
         patchDocument: JsonPatchDocument,
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         _project?: string
     ): Promise<void> {
         const removed = removedIds(patchDocument);
-        forget(pullRequestStatuses, s => removed.includes(s.id));
+        forget(own(pullRequestStatuses, pullRequestId), s => removed.includes(s.id));
         return Promise.resolve();
     }
 
@@ -1333,21 +1362,23 @@ export class MockGitRestClient extends RestClientBase {
 
     getPullRequestIterationStatuses(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         iterationId: number,
         _project?: string
     ): Promise<GitPullRequestStatus[]> {
-        return Promise.resolve(pullRequestIterationStatuses.filter(status => status.iterationId === iterationId));
+        return Promise.resolve(
+            own(pullRequestIterationStatuses, pullRequestId).filter(status => status.iterationId === iterationId)
+        );
     }
 
     getPullRequestIterationStatus(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         iterationId: number,
         statusId: number,
         _project?: string
     ): Promise<GitPullRequestStatus> {
-        const found = pullRequestIterationStatuses.find(
+        const found = own(pullRequestIterationStatuses, pullRequestId).find(
             status => status.id === statusId && status.iterationId === iterationId
         );
         return Promise.resolve(found ?? makePullRequestStatus(statusId, GitStatusState.NotSet, iterationId));
@@ -1356,7 +1387,7 @@ export class MockGitRestClient extends RestClientBase {
     createPullRequestIterationStatus(
         status: GitPullRequestStatus,
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         iterationId: number,
         _project?: string
     ): Promise<GitPullRequestStatus> {
@@ -1366,30 +1397,40 @@ export class MockGitRestClient extends RestClientBase {
             iterationId
         };
         return Promise.resolve(
-            remember(pullRequestIterationStatuses, created, s => s.id === created.id && s.iterationId === iterationId)
+            remember(
+                own(pullRequestIterationStatuses, pullRequestId),
+                created,
+                s => s.id === created.id && s.iterationId === iterationId
+            )
         );
     }
 
     deletePullRequestIterationStatus(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         iterationId: number,
         statusId: number,
         _project?: string
     ): Promise<void> {
-        forget(pullRequestIterationStatuses, s => s.id === statusId && s.iterationId === iterationId);
+        forget(
+            own(pullRequestIterationStatuses, pullRequestId),
+            s => s.id === statusId && s.iterationId === iterationId
+        );
         return Promise.resolve();
     }
 
     updatePullRequestIterationStatuses(
         patchDocument: JsonPatchDocument,
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         iterationId: number,
         _project?: string
     ): Promise<void> {
         const removed = removedIds(patchDocument);
-        forget(pullRequestIterationStatuses, s => removed.includes(s.id) && s.iterationId === iterationId);
+        forget(
+            own(pullRequestIterationStatuses, pullRequestId),
+            s => removed.includes(s.id) && s.iterationId === iterationId
+        );
         return Promise.resolve();
     }
 
@@ -1455,13 +1496,13 @@ export class MockGitRestClient extends RestClientBase {
 
     getPullRequestThread(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         threadId: number,
         _project?: string,
         _iteration?: number,
         _baseIteration?: number
     ): Promise<GitPullRequestCommentThread> {
-        const found = pullRequestThreads.find(thread => thread.id === threadId);
+        const found = own(pullRequestThreads, pullRequestId).find(thread => thread.id === threadId);
         return Promise.resolve(
             found ?? makePullRequestThread(threadId, CommentThreadStatus.Unknown, [makeComment(threadId)])
         );
@@ -1476,7 +1517,7 @@ export class MockGitRestClient extends RestClientBase {
     ): Promise<GitPullRequestCommentThread> {
         return this.getPullRequestThread(repositoryId, pullRequestId, threadId, project).then(existing =>
             remember(
-                pullRequestThreads,
+                own(pullRequestThreads, pullRequestId),
                 {
                     ...existing,
                     ...commentThread,
@@ -1487,24 +1528,19 @@ export class MockGitRestClient extends RestClientBase {
         );
     }
 
-    getComments(
-        _repositoryId: string,
-        _pullRequestId: number,
-        threadId: number,
-        _project?: string
-    ): Promise<Comment[]> {
-        const found = pullRequestThreads.find(thread => thread.id === threadId);
+    getComments(_repositoryId: string, pullRequestId: number, threadId: number, _project?: string): Promise<Comment[]> {
+        const found = own(pullRequestThreads, pullRequestId).find(thread => thread.id === threadId);
         return Promise.resolve(found ? found.comments : [makeComment(threadId)]);
     }
 
     getComment(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         threadId: number,
         commentId: number,
         _project?: string
     ): Promise<Comment> {
-        const thread = pullRequestThreads.find(item => item.id === threadId);
+        const thread = own(pullRequestThreads, pullRequestId).find(item => item.id === threadId);
         const found = thread?.comments.find(comment => comment.id === commentId);
         return Promise.resolve(found ?? makeComment(commentId));
     }
@@ -1523,19 +1559,21 @@ export class MockGitRestClient extends RestClientBase {
                 ...comment,
                 id: commentId
             };
-            rewriteComments(threadId, comments => upsert(comments, updated, item => item.id === commentId));
+            rewriteComments(pullRequestId, threadId, comments =>
+                upsert(comments, updated, item => item.id === commentId)
+            );
             return updated;
         });
     }
 
     deleteComment(
         _repositoryId: string,
-        _pullRequestId: number,
+        pullRequestId: number,
         threadId: number,
         commentId: number,
         _project?: string
     ): Promise<void> {
-        rewriteComments(threadId, comments => comments.filter(item => item.id !== commentId));
+        rewriteComments(pullRequestId, threadId, comments => comments.filter(item => item.id !== commentId));
         return Promise.resolve();
     }
 

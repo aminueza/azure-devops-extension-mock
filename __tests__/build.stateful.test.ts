@@ -4,9 +4,11 @@ import {
     BuildDefinition,
     BuildDefinitionTemplate,
     BuildRestClient,
+    BuildSettings,
     DefinitionQueueStatus,
     DefinitionResourceReference,
-    Folder
+    Folder,
+    PipelineGeneralSettings
 } from "azure-devops-extension-api/Build";
 
 import { getClient, stateful } from "../azure-devops-extension-api";
@@ -14,12 +16,17 @@ import {
     artifacts,
     buildDefinitions,
     buildList,
+    buildProperties,
+    buildSettings,
     buildsPage,
     buildTags,
+    definitionProperties,
     definitionResources,
     definitionTags,
     definitionTemplates,
     folders,
+    generalSettings,
+    projectRetentionSetting,
     projectTags,
     retentionLeases
 } from "../azure-devops-extension-api/build/Data";
@@ -369,6 +376,212 @@ describe("BuildRestClient mock in stateful mode", () => {
             stateful.reset();
             expect(retentionLeases).toEqual(seeded);
         });
+    });
+
+    describe("builds and definitions created in the mode", () => {
+        it("gives a queued build its own tags", async () => {
+            const seeded = [...buildTags];
+            const first = await client.queueBuild(partial<Build>({ tags: ["queued"] }), "proj");
+            const second = await client.queueBuild(partial<Build>({}), "proj");
+            await expect(client.getBuildTags("proj", first.id)).resolves.toEqual(["queued"]);
+            await expect(client.getBuildTags("proj", second.id)).resolves.toEqual([]);
+            await expect(client.addBuildTag("proj", first.id, "one")).resolves.toEqual(["queued", "one"]);
+            await expect(client.addBuildTags(["two"], "proj", second.id)).resolves.toEqual(["two"]);
+            await expect(client.deleteBuildTag("proj", first.id, "queued")).resolves.toEqual(["one"]);
+            await expect(
+                client.updateBuildTags({ tagsToAdd: ["three"], tagsToRemove: ["two"] }, "proj", second.id)
+            ).resolves.toEqual(["three"]);
+            await expect(client.getBuildTags("proj", first.id)).resolves.toEqual(["one"]);
+            await expect(client.getBuildTags("proj", second.id)).resolves.toEqual(["three"]);
+            await expect(client.getBuildTags("proj", 1)).resolves.toEqual(seeded);
+            expect(buildTags).toEqual(seeded);
+            expect(first.tags).toEqual(["queued"]);
+            await expect(client.getTags("proj")).resolves.toEqual(expect.arrayContaining(["one", "two", "three"]));
+            stateful.reset();
+            await expect(client.getBuildTags("proj", first.id)).resolves.toEqual(seeded);
+        });
+
+        it("gives a queued build its own artifacts", async () => {
+            const seeded = [...artifacts];
+            const first = await client.queueBuild(partial<Build>({}), "proj");
+            const second = await client.queueBuild(partial<Build>({}), "proj");
+            await expect(client.getArtifacts("proj", first.id)).resolves.toEqual([]);
+            const created = await client.createArtifact(partial<BuildArtifact>({ name: "drop" }), "proj", first.id);
+            await expect(client.getArtifacts("proj", first.id)).resolves.toEqual([created]);
+            await expect(client.getArtifact("proj", first.id, "drop")).resolves.toBe(created);
+            const replaced = await client.createArtifact(partial<BuildArtifact>({ name: "drop" }), "proj", first.id);
+            await expect(client.getArtifacts("proj", first.id)).resolves.toEqual([replaced]);
+            await expect(client.getArtifacts("proj", second.id)).resolves.toEqual([]);
+            await expect(client.getArtifact("proj", second.id, "drop")).resolves.not.toBe(replaced);
+            await expect(client.getArtifacts("proj", 1)).resolves.toBe(artifacts);
+            expect(artifacts).toEqual(seeded);
+            stateful.reset();
+            await expect(client.getArtifacts("proj", first.id)).resolves.toBe(artifacts);
+        });
+
+        it("gives a created definition its own tags", async () => {
+            const seeded = [...definitionTags];
+            const first = await client.createDefinition(partial<BuildDefinition>({ tags: ["created"] }), "proj");
+            const second = await client.createDefinition(partial<BuildDefinition>({}), "proj");
+            await expect(client.getDefinitionTags("proj", second.id)).resolves.toEqual([]);
+            await expect(client.addDefinitionTag("proj", first.id, "one")).resolves.toEqual(["created", "one"]);
+            await expect(client.addDefinitionTags(["two"], "proj", second.id)).resolves.toEqual(["two"]);
+            await expect(client.deleteDefinitionTag("proj", first.id, "created")).resolves.toEqual(["one"]);
+            await expect(
+                client.updateDefinitionTags({ tagsToAdd: ["three"], tagsToRemove: ["two"] }, "proj", second.id)
+            ).resolves.toEqual(["three"]);
+            await expect(client.getDefinitionTags("proj", first.id)).resolves.toEqual(["one"]);
+            await expect(client.getDefinitionTags("proj", second.id, 1)).resolves.toEqual(["three"]);
+            await expect(client.getDefinitionTags("proj", 1)).resolves.toEqual(seeded);
+            expect(definitionTags).toEqual(seeded);
+        });
+
+        it("removes a project tag from the tags of every build and definition", async () => {
+            const build = await client.queueBuild(partial<Build>({ tags: ["shared", "kept"] }), "proj");
+            const definition = await client.createDefinition(
+                partial<BuildDefinition>({ tags: ["shared", "kept"] }),
+                "proj"
+            );
+            await client.addBuildTag("proj", 1, "shared");
+            await client.addDefinitionTag("proj", 1, "shared");
+            await client.deleteTag("proj", "shared");
+            await expect(client.getBuildTags("proj", build.id)).resolves.toEqual(["kept"]);
+            await expect(client.getDefinitionTags("proj", definition.id)).resolves.toEqual(["kept"]);
+            expect(await client.getBuildTags("proj", 1)).not.toContain("shared");
+            expect(await client.getDefinitionTags("proj", 1)).not.toContain("shared");
+        });
+    });
+
+    describe("property bags", () => {
+        it("keeps the properties of each build", async () => {
+            const seeded = { ...buildProperties };
+            const updated = await client.updateBuildProperties(
+                partial([{ path: "/channel", value: "stable" }]),
+                "proj",
+                1
+            );
+            expect(updated).toEqual({ ...seeded, channel: "stable" });
+            await client.updateBuildProperties(partial([{ path: "/attempts", value: 3 }]), "proj", 1);
+            await expect(client.getBuildProperties("proj", 1)).resolves.toEqual({
+                ...seeded,
+                channel: "stable",
+                attempts: 3
+            });
+            await expect(client.getBuildProperties("proj", 1, ["channel"])).resolves.toEqual({ channel: "stable" });
+            await expect(client.getBuildProperties("proj", 2)).resolves.toEqual(seeded);
+            expect(buildProperties).toEqual(seeded);
+            stateful.reset();
+            await expect(client.getBuildProperties("proj", 1)).resolves.toEqual(seeded);
+        });
+
+        it("keeps the properties of each definition", async () => {
+            const seeded = { ...definitionProperties };
+            await client.updateDefinitionProperties(partial([{ path: "/stage", value: "prod" }]), "proj", 1);
+            await client.updateDefinitionProperties(partial([{ path: "/tier", value: "gold" }]), "proj", 1);
+            await expect(client.getDefinitionProperties("proj", 1)).resolves.toEqual({
+                ...seeded,
+                stage: "prod",
+                tier: "gold"
+            });
+            await expect(client.getDefinitionProperties("proj", 1, ["tier"])).resolves.toEqual({ tier: "gold" });
+            await expect(client.getDefinitionProperties("proj", 2)).resolves.toEqual(seeded);
+            expect(definitionProperties).toEqual(seeded);
+            stateful.reset();
+            await expect(client.getDefinitionProperties("proj", 1)).resolves.toEqual(seeded);
+        });
+    });
+
+    describe("settings", () => {
+        it("keeps updated general settings", async () => {
+            const seeded = { ...generalSettings };
+            const flipped = !seeded.statusBadgesArePrivate;
+            const updated = await client.updateBuildGeneralSettings(
+                partial<PipelineGeneralSettings>({ statusBadgesArePrivate: flipped }),
+                "proj"
+            );
+            expect(updated).toEqual({ ...seeded, statusBadgesArePrivate: flipped });
+            await client.updateBuildGeneralSettings(
+                partial<PipelineGeneralSettings>({ enforceSettableVar: !seeded.enforceSettableVar }),
+                "proj"
+            );
+            await expect(client.getBuildGeneralSettings("proj")).resolves.toEqual({
+                ...seeded,
+                statusBadgesArePrivate: flipped,
+                enforceSettableVar: !seeded.enforceSettableVar
+            });
+            expect(generalSettings).toEqual(seeded);
+            stateful.reset();
+            await expect(client.getBuildGeneralSettings("proj")).resolves.toEqual(seeded);
+        });
+
+        it("keeps updated build settings", async () => {
+            const seeded = { ...buildSettings };
+            await client.updateBuildSettings(partial<BuildSettings>({ daysToKeepDeletedBuildsBeforeDestroy: 99 }));
+            await client.updateBuildSettings(
+                partial<BuildSettings>({ defaultRetentionPolicy: seeded.maximumRetentionPolicy }),
+                "proj"
+            );
+            await expect(client.getBuildSettings()).resolves.toEqual({
+                ...seeded,
+                daysToKeepDeletedBuildsBeforeDestroy: 99,
+                defaultRetentionPolicy: seeded.maximumRetentionPolicy
+            });
+            expect(buildSettings).toEqual(seeded);
+            stateful.reset();
+            await expect(client.getBuildSettings("proj")).resolves.toEqual(seeded);
+        });
+
+        it("keeps updated retention settings", async () => {
+            const seeded = { ...projectRetentionSetting };
+            const updated = await client.updateRetentionSettings(
+                {
+                    artifactsRetention: { value: 41 },
+                    pullRequestRunRetention: { value: 11 },
+                    runRetention: { value: 400 },
+                    retainRunsPerProtectedBranch: { value: 7 }
+                },
+                "proj"
+            );
+            const read = await client.getRetentionSettings("proj");
+            expect(read).toEqual(updated);
+            expect(read.purgeArtifacts).toEqual({ ...seeded.purgeArtifacts, value: 41 });
+            expect(read.purgePullRequestRuns.value).toBe(11);
+            expect(read.purgeRuns.value).toBe(400);
+            expect(read.retainRunsPerProtectedBranch.value).toBe(7);
+            expect(projectRetentionSetting).toEqual(seeded);
+            stateful.reset();
+            await expect(client.getRetentionSettings("proj")).resolves.toEqual(seeded);
+        });
+    });
+
+    it("stores no settings, properties or own lists when the mode is off", async () => {
+        stateful.disable();
+        const queued = await client.queueBuild(partial<Build>({ tags: ["queued"] }), "proj");
+        const definition = await client.createDefinition(partial<BuildDefinition>({ tags: ["created"] }), "proj");
+        await client.updateBuildProperties(partial([{ path: "/channel", value: "stable" }]), "proj", 1);
+        await client.updateDefinitionProperties(partial([{ path: "/stage", value: "prod" }]), "proj", 1);
+        await client.updateBuildGeneralSettings(
+            partial<PipelineGeneralSettings>({ statusBadgesArePrivate: !generalSettings.statusBadgesArePrivate }),
+            "proj"
+        );
+        await client.updateBuildSettings(partial<BuildSettings>({ daysToKeepDeletedBuildsBeforeDestroy: 99 }));
+        await client.updateRetentionSettings(
+            {
+                artifactsRetention: { value: 41 },
+                pullRequestRunRetention: { value: 11 },
+                runRetention: { value: 400 },
+                retainRunsPerProtectedBranch: { value: 7 }
+            },
+            "proj"
+        );
+        await expect(client.getBuildTags("proj", queued.id)).resolves.toEqual(buildTags);
+        await expect(client.getDefinitionTags("proj", definition.id)).resolves.toEqual(definitionTags);
+        await expect(client.getArtifacts("proj", queued.id)).resolves.toBe(artifacts);
+        await expect(client.getBuildProperties("proj", 1)).resolves.toEqual(buildProperties);
+        await expect(client.getDefinitionProperties("proj", 1)).resolves.toEqual(definitionProperties);
+        await expect(client.getBuildGeneralSettings("proj")).resolves.toEqual(generalSettings);
+        await expect(client.getBuildSettings()).resolves.toEqual(buildSettings);
+        await expect(client.getRetentionSettings("proj")).resolves.toEqual(projectRetentionSetting);
     });
 
     it("leaves every list untouched when the mode is off", async () => {

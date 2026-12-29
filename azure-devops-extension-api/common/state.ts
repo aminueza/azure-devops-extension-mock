@@ -1,4 +1,5 @@
 const snapshots = new Map<unknown[], unknown[]>();
+const kept = new Map<unknown, Map<string | number, unknown>>();
 let enabled = false;
 let lastFreshId = 10_000_000;
 
@@ -20,6 +21,7 @@ const reset = (): void => {
     }
     snapshots.clear();
     resetListeners.forEach(listener => listener());
+    kept.clear();
 };
 
 export const stateful = {
@@ -68,3 +70,19 @@ export const forget = <T>(list: T[], same: (existing: T) => boolean): void => {
         }
     }
 };
+
+export const keep = <T>(seed: T, value: T, key: string | number = ""): T => {
+    if (enabled) {
+        const values = kept.get(seed) ?? new Map<string | number, unknown>();
+        values.set(key, value);
+        kept.set(seed, values);
+    }
+    return value;
+};
+
+export const own = <T>(seed: T, key: string | number = ""): T => {
+    const values = enabled ? kept.get(seed) : undefined;
+    return values?.has(key) ? (values.get(key) as T) : seed;
+};
+
+export const everyOwn = <T>(seed: T): T[] => [seed, ...((enabled ? kept.get(seed)?.values() : undefined) ?? [])] as T[];

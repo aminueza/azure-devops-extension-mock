@@ -243,12 +243,17 @@ it("reads back a work item it created", async () => {
 - An update starts from the stored entry, so fields you do not pass keep
   their value. An object you create without an id gets one that no seeded
   entry uses.
-- Not every read follows the writes. In Git, a created thread is not listed
-  by `getThreads` and new refs do not appear in `getBranches`; reviewers,
-  labels and statuses are shared by all pull requests. In WorkItemTracking,
-  revisions and updates are not recorded and `getRootNodes` does not show
-  created nodes. In Build, tags and artifacts are shared by all builds, and
-  settings and property bags stay stateless.
+- A pull request, build or build definition that you create in the stateful
+  mode has its own threads, reviewers, labels, statuses, tags and artifacts,
+  and starts with none. A build or definition starts with the `tags` you
+  pass. Every other id shares the seeded lists: a reviewer you add to pull
+  request 1 is also returned for pull request 2.
+- Not every read follows the writes. In Git, `getBranchStatsBatch` and the
+  commit reads do not know a ref you create. In WorkItemTracking, a created
+  classification node is listed under the root of its structure group,
+  whatever parent path you pass, and comments and the reporting reads do not
+  follow an update. In Build, the `tags` field of a build or definition does
+  not follow the tag methods.
 
 ## Using with jest
 
