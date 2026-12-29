@@ -79,7 +79,7 @@ describe("TestRestClient mock", () => {
     it("returns paged shallow results for a build", async () => {
         const paged = await client.getTestResultsByBuild("proj", 42);
         expect(paged).toHaveLength(10);
-        expect(paged.continuationToken).toBe("");
+        expect(paged.continuationToken).toBeNull();
         expect(paged[0]).toHaveProperty("runId");
     });
 

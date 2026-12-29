@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf } from "../common/pagedList";
 import {
     CloneTestCaseOperationInformation,
     CloneTestCaseParams,
@@ -51,7 +52,6 @@ import {
     makeCloneTestCaseOperation,
     makeCloneTestPlanOperation,
     makeCloneTestSuiteOperation,
-    makePage,
     makePointAssignment,
     makeSourceTestPlanResponse,
     makeSourceTestSuiteResponse,
@@ -119,10 +119,8 @@ const asTree = (flat: TestSuite[]): TestSuite[] =>
             children: flat.filter(child => child.id !== root.id && child.parentSuite.id === root.id)
         }));
 
-const suitePage = (flat: TestSuite[], asTreeView?: boolean): PagedList<TestSuite> => {
-    const listed = asTreeView ? asTree(flat) : flat;
-    return makePage(listed);
-};
+const suitePage = (flat: TestSuite[], asTreeView?: boolean, continuationToken?: string): PagedList<TestSuite> =>
+    pageOf(asTreeView ? asTree(flat) : flat, undefined, continuationToken);
 
 const assignTestCases = (
     parameters: SuiteTestCaseCreateUpdateParameters[],
@@ -159,8 +157,8 @@ export class MockTestPlanRestClient extends RestClientBase {
         return Promise.resolve(findConfiguration(testConfigurationId));
     }
 
-    getTestConfigurations(_project: string, _continuationToken?: string): Promise<PagedList<TestConfiguration>> {
-        return Promise.resolve(makePage(configurations));
+    getTestConfigurations(_project: string, continuationToken?: string): Promise<PagedList<TestConfiguration>> {
+        return Promise.resolve(pageOf(configurations, undefined, continuationToken));
     }
 
     updateTestConfiguration(
@@ -203,14 +201,15 @@ export class MockTestPlanRestClient extends RestClientBase {
     getTestPlans(
         _project: string,
         owner?: string,
-        _continuationToken?: string,
+        continuationToken?: string,
         _includePlanDetails?: boolean,
         filterActivePlans?: boolean
     ): Promise<PagedList<TestPlan>> {
         const owned = owner
             ? plans.filter(p => [p.owner.id, p.owner.displayName, p.owner.uniqueName].includes(owner))
             : plans;
-        return Promise.resolve(makePage(filterActivePlans ? owned.filter(p => p.state === "Active") : owned));
+        const listed = filterActivePlans ? owned.filter(p => p.state === "Active") : owned;
+        return Promise.resolve(pageOf(listed, undefined, continuationToken));
     }
 
     updateTestPlan(testPlanUpdateParams: TestPlanUpdateParams, _project: string, planId: number): Promise<TestPlan> {
@@ -264,10 +263,10 @@ export class MockTestPlanRestClient extends RestClientBase {
         _project: string,
         _planId: number,
         _expand?: SuiteExpand,
-        _continuationToken?: string,
+        continuationToken?: string,
         asTreeView?: boolean
     ): Promise<PagedList<TestSuite>> {
-        return Promise.resolve(suitePage(suites, asTreeView));
+        return Promise.resolve(suitePage(suites, asTreeView, continuationToken));
     }
 
     updateTestSuite(
@@ -312,7 +311,7 @@ export class MockTestPlanRestClient extends RestClientBase {
         testIds?: string,
         configurationIds?: string,
         _witFields?: string,
-        _continuationToken?: string,
+        continuationToken?: string,
         _returnIdentityRef?: boolean,
         _expand?: boolean,
         _excludeFlags?: ExcludeFlags,
@@ -325,7 +324,7 @@ export class MockTestPlanRestClient extends RestClientBase {
                 (wantedIds.length === 0 || wantedIds.includes(t.workItem.id)) &&
                 wantedConfigurations.every(id => t.pointAssignments.some(a => a.configurationId === id))
         );
-        return Promise.resolve(makePage(matched));
+        return Promise.resolve(pageOf(matched, undefined, continuationToken));
     }
 
     removeTestCasesFromSuite(_project: string, _planId: number, _suiteId: number, _testCaseIds: string): Promise<void> {
@@ -381,8 +380,8 @@ export class MockTestPlanRestClient extends RestClientBase {
         return Promise.resolve();
     }
 
-    getDeletedTestPlans(_project: string, _continuationToken?: string): Promise<PagedList<TestPlan>> {
-        return Promise.resolve(makePage(deletedPlans));
+    getDeletedTestPlans(_project: string, continuationToken?: string): Promise<PagedList<TestPlan>> {
+        return Promise.resolve(pageOf(deletedPlans, undefined, continuationToken));
     }
 
     restoreDeletedTestPlan(
@@ -447,7 +446,7 @@ export class MockTestPlanRestClient extends RestClientBase {
         _suiteId: number,
         testPointIds?: string,
         testCaseId?: string,
-        _continuationToken?: string,
+        continuationToken?: string,
         _returnIdentityRef?: boolean,
         _includePointDetails?: boolean,
         _isRecursive?: boolean
@@ -459,7 +458,7 @@ export class MockTestPlanRestClient extends RestClientBase {
                 (wantedPoints.length === 0 || wantedPoints.includes(p.id)) &&
                 (wantedTestCases.length === 0 || wantedTestCases.includes(p.testCaseReference.id))
         );
-        return Promise.resolve(makePage(matched));
+        return Promise.resolve(pageOf(matched, undefined, continuationToken));
     }
 
     updateTestPoints(
@@ -482,19 +481,19 @@ export class MockTestPlanRestClient extends RestClientBase {
         _project: string,
         _planId: number,
         _expand?: SuiteExpand,
-        _continuationToken?: string,
+        continuationToken?: string,
         asTreeView?: boolean
     ): Promise<PagedList<TestSuite>> {
-        return Promise.resolve(suitePage(deletedSuites, asTreeView));
+        return Promise.resolve(suitePage(deletedSuites, asTreeView, continuationToken));
     }
 
     getDeletedTestSuitesForProject(
         _project: string,
         _expand?: SuiteExpand,
-        _continuationToken?: string,
+        continuationToken?: string,
         asTreeView?: boolean
     ): Promise<PagedList<TestSuite>> {
-        return Promise.resolve(suitePage(deletedSuites, asTreeView));
+        return Promise.resolve(suitePage(deletedSuites, asTreeView, continuationToken));
     }
 
     restoreDeletedTestSuite(_payload: TestPlanAndSuiteRestoreModel, _project: string, _suiteId: number): Promise<void> {
@@ -537,8 +536,8 @@ export class MockTestPlanRestClient extends RestClientBase {
         return Promise.resolve(findVariable(testVariableId));
     }
 
-    getTestVariables(_project: string, _continuationToken?: string): Promise<PagedList<TestVariable>> {
-        return Promise.resolve(makePage(variables));
+    getTestVariables(_project: string, continuationToken?: string): Promise<PagedList<TestVariable>> {
+        return Promise.resolve(pageOf(variables, undefined, continuationToken));
     }
 
     updateTestVariable(

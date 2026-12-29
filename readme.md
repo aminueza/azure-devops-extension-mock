@@ -250,6 +250,22 @@ it("reads back a work item it created", async () => {
   created nodes. In Build, tags and artifacts are shared by all builds, and
   settings and property bags stay stateless.
 
+### Paged lists
+
+Every mock method that takes `top` and `continuationToken` pages its list the same way. A call without `top` returns the full list. A call with `top` returns that many items and, when more items remain, a `continuationToken` for the next page. The last page carries `continuationToken: null`, the value the real client sets when the service sends no `x-ms-continuationtoken` header.
+
+```ts
+const all: GitRepository[] = [];
+let token: string | undefined;
+do {
+    const page = await client.getRepositoriesPaged("proj", undefined, undefined, undefined, undefined, 2, token);
+    all.push(...page);
+    token = page.continuationToken ?? undefined;
+} while (token !== undefined);
+```
+
+Treat the token as opaque: pass it back unchanged. A token that the mock did not issue starts at the first item. A method that has `continuationToken` but no `top` returns the rest of the list after the token. A method whose real return type is a plain array honours `top` and `continuationToken` and cannot return a token.
+
 ## Using with jest
 
 Two things to wire up when testing an extension:

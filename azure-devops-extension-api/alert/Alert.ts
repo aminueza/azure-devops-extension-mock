@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf, takePage } from "../common/pagedList";
 import {
     Alert,
     AlertAnalysisInstance,
@@ -92,9 +93,6 @@ const findJob = (jobId: string): AlertJob => jobs.find(j => j.jobId === jobId) ?
 const findMetadata = (alertId: number): AlertMetadata =>
     alertsMetadata.find(m => m.alertId === alertId) ?? makeAlertMetadata(alertId);
 
-const page = <T>(items: T[], top?: number): PagedList<T> =>
-    Object.assign(items.slice(0, top ?? items.length), { continuationToken: null });
-
 const wanted = <T>(values: T[] | undefined, value: T): boolean =>
     values === undefined || values.length === 0 || values.includes(value);
 
@@ -142,12 +140,13 @@ export class MockAlertRestClient extends RestClientBase {
         _repository: string,
         alertId: number,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<AlertJob>> {
         return Promise.resolve(
-            page(
+            pageOf(
                 jobs.filter(j => j.alertIds.includes(alertId)),
-                top
+                top,
+                continuationToken
             )
         );
     }
@@ -169,7 +168,7 @@ export class MockAlertRestClient extends RestClientBase {
         _orderBy?: string,
         criteria?: SearchCriteria,
         _expand?: AlertListExpandOption,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<Alert>> {
         const matching = alerts.filter(
             a =>
@@ -178,7 +177,7 @@ export class MockAlertRestClient extends RestClientBase {
                 wanted(criteria?.states, a.state) &&
                 wanted(criteria?.severities, a.severity)
         );
-        return Promise.resolve(page(matching, top));
+        return Promise.resolve(pageOf(matching, top, continuationToken));
     }
 
     getAlertSarif(
@@ -222,20 +221,20 @@ export class MockAlertRestClient extends RestClientBase {
         top?: number,
         _orderBy?: string,
         _expand?: AlertListExpandOption,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<Alert>> {
         const filters = Object.entries(criteria.metadataTypeFilters);
         const matching = alerts.filter(a =>
             filters.every(([type, linked]) => a.relations.some(r => r.rel === type) === linked)
         );
-        return Promise.resolve(page(matching, top));
+        return Promise.resolve(pageOf(matching, top, continuationToken));
     }
 
     getBranches(
         _project: string,
         _repository: string,
         _alertType: AlertType,
-        _continuationToken?: string,
+        continuationToken?: string,
         branchNameContains?: string,
         top?: number,
         includePullRequestBranches?: boolean
@@ -245,7 +244,7 @@ export class MockAlertRestClient extends RestClientBase {
                 (includePullRequestBranches === true || !b.name.startsWith("refs/pull/")) &&
                 b.name.includes(branchNameContains ?? "")
         );
-        return Promise.resolve(matching.slice(0, top ?? matching.length));
+        return Promise.resolve(takePage(matching, top, continuationToken).items);
     }
 
     getUxFilters(_project: string, _repository: string, _alertType: AlertType): Promise<UxFilters> {
@@ -284,7 +283,7 @@ export class MockAlertRestClient extends RestClientBase {
         _repository: string,
         top?: number,
         _orderBy?: string,
-        _continuationToken?: string,
+        continuationToken?: string,
         sarifSubmissionId?: number,
         _triageState?: string,
         ref?: string,
@@ -296,7 +295,7 @@ export class MockAlertRestClient extends RestClientBase {
                 onBranch(alert.gitRef, ref) &&
                 wanted(alertIds, alert.alertId)
         );
-        return Promise.resolve(page(selected, top));
+        return Promise.resolve(pageOf(selected, top, continuationToken));
     }
 
     createAlertExploitability(
@@ -322,12 +321,14 @@ export class MockAlertRestClient extends RestClientBase {
         _repository: string,
         alertId: number,
         top?: number,
-        _continuationToken?: string,
+        continuationToken?: string,
         ref?: string
     ): Promise<AlertExploitability> {
         const gitRef = ref ?? DEFAULT_BRANCH;
         const stored = assessmentsOn(alertId, gitRef);
-        return Promise.resolve(makeAlertExploitability(alertId, gitRef, stored.slice(0, top ?? stored.length)));
+        return Promise.resolve(
+            makeAlertExploitability(alertId, gitRef, takePage(stored, top, continuationToken).items)
+        );
     }
 
     submitAssessmentDecisions(
@@ -468,12 +469,12 @@ export class MockAlertRestClient extends RestClientBase {
         _repository: string,
         alertId: number,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<AssessmentList> {
-        const stored = assessmentsByAlert.get(alertId) ?? [];
+        const page = takePage(assessmentsByAlert.get(alertId) ?? [], top, continuationToken);
         return Promise.resolve({
-            assessments: stored.slice(0, top ?? stored.length).map(makeAssessmentSummary),
-            continuationToken: fake.helpers.absent(),
+            assessments: page.items.map(makeAssessmentSummary),
+            continuationToken: page.continuationToken ?? fake.helpers.absent(),
             scope: { alertId, gitRef: fake.helpers.absent() }
         });
     }

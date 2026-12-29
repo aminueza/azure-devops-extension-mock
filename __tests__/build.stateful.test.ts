@@ -58,7 +58,7 @@ describe("BuildRestClient mock in stateful mode", () => {
             stateful.reset();
             expect([...buildList]).toEqual(seeded);
             expect(buildsPage).toBe(buildList);
-            expect(buildsPage.continuationToken).toBe("");
+            expect(buildsPage.continuationToken).toBeNull();
         });
 
         it("replaces a build queued again with the same id", async () => {

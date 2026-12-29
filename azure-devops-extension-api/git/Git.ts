@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf } from "../common/pagedList";
 import { forget, freshId, remember, stateful, stored } from "../common/state";
 import {
     AdvSecEnablementStatus,
@@ -259,13 +260,10 @@ const conflictPage = (
     excludeResolved?: boolean,
     onlyResolved?: boolean
 ): PagedList<GitConflict> => {
-    const start = continuationToken ? Number(continuationToken) : 0;
-    const end = start + (top ?? source.length);
-    const selected = filterConflicts(source.slice(start, end), excludeResolved, onlyResolved);
-    const page: PagedList<GitConflict> = Object.assign(selected, {
-        continuationToken: end < source.length ? String(end) : null
+    const page = pageOf(source, top, continuationToken);
+    return Object.assign(filterConflicts(page, excludeResolved, onlyResolved), {
+        continuationToken: page.continuationToken
     });
-    return page;
 };
 
 export class MockGitRestClient extends RestClientBase {
@@ -467,12 +465,7 @@ export class MockGitRestClient extends RestClientBase {
         continuationToken?: string
     ): Promise<PagedList<GitRepository>> {
         const filtered = filterContains ? repositories.filter(r => r.name.includes(filterContains)) : repositories;
-        const start = continuationToken ? Number(continuationToken) : 0;
-        const end = start + (top ?? filtered.length);
-        const page: PagedList<GitRepository> = Object.assign(filtered.slice(start, end), {
-            continuationToken: end < filtered.length ? String(end) : null
-        });
-        return Promise.resolve(page);
+        return Promise.resolve(pageOf(filtered, top, continuationToken));
     }
 
     getRepositoryWithParent(repositoryId: string, includeParent: boolean, _project?: string): Promise<GitRepository> {

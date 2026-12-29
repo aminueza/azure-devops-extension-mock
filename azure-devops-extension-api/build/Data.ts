@@ -328,7 +328,7 @@ export const makeBuildController = (): BuildController => ({
 export const buildDefinitions = Array.from({ length: 5 }, makeBuildDefinition);
 const builds = Array.from({ length: 10 }, makeBuild);
 export const buildList = builds;
-export const buildsPage: PagedList<Build> = Object.assign(builds, { continuationToken: "" });
+export const buildsPage: PagedList<Build> = Object.assign(builds, { continuationToken: null });
 export const artifacts: BuildArtifact[] = [makeArtifact("drop"), makeArtifact("symbols")];
 export const timeline: Timeline = makeTimeline();
 export const changes: Change[] = Array.from({ length: 3 }, makeChange);

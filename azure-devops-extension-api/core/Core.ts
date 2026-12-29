@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf } from "../common/pagedList";
 import {
     CategorizedWebApiTeams,
     ConnectedServiceKind,
@@ -162,12 +163,7 @@ export class MockCoreRestClient extends RestClientBase {
         _getDefaultTeamImageUrl?: boolean
     ): Promise<PagedList<TeamProjectReference>> {
         const filtered = stateFilter === undefined ? projects : projects.filter(p => p.state === stateFilter);
-        const start = (skip ?? 0) + (continuationToken ?? 0);
-        const end = start + (top ?? filtered.length);
-        const list: PagedList<TeamProjectReference> = Object.assign(filtered.slice(start, end), {
-            continuationToken: end < filtered.length ? String(end) : null
-        });
-        return Promise.resolve(list);
+        return Promise.resolve(pageOf(filtered.slice(skip ?? 0), top, continuationToken));
     }
 
     queueCreateProject(_projectToCreate: TeamProject): Promise<OperationReference> {

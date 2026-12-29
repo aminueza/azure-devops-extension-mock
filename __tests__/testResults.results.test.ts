@@ -98,15 +98,15 @@ describe("TestResultsRestClient mock results, runs and reports", () => {
     });
 
     it("gets shallow results by build, pipeline and release", async () => {
-        await expect(client.getTestResultsByBuild("proj", 1, "CI", [TestOutcome.Failed], 5, "token")).resolves.toBe(
+        await expect(client.getTestResultsByBuild("proj", 1, "CI", [TestOutcome.Failed], 10, "token")).resolves.toEqual(
             shallowResults
         );
         await expect(
-            client.getTestResultsByPipeline("proj", 1, "stage", "phase", "job", [TestOutcome.Failed], true, 5, "token")
-        ).resolves.toBe(shallowResults);
+            client.getTestResultsByPipeline("proj", 1, "stage", "phase", "job", [TestOutcome.Failed], true, 10, "token")
+        ).resolves.toEqual(shallowResults);
         await expect(
-            client.getTestResultsByRelease("proj", 1, 2, "CD", [TestOutcome.Failed], 5, "token")
-        ).resolves.toBe(shallowResults);
+            client.getTestResultsByRelease("proj", 1, 2, "CD", [TestOutcome.Failed], 10, "token")
+        ).resolves.toEqual(shallowResults);
     });
 
     it("reports test results for a build", async () => {

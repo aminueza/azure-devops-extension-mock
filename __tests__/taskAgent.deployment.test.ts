@@ -228,10 +228,10 @@ describe("TaskAgentRestClient maintenance and deployment groups", () => {
         expect(deploymentPoolSummaries.map(s => s.pool.name)).toEqual(["pool-900", "pool-901", "pool-902"]);
     });
 
-    it("filters deployment metrics by group name and echoes the token", async () => {
+    it("filters deployment metrics by group name and ends the list", async () => {
         const paged = await client.getDeploymentGroupsMetrics("proj", "group-901", "next");
         expect(paged).toHaveLength(1);
-        expect(paged.continuationToken).toBe("next");
+        expect(paged.continuationToken).toBeNull();
         expect(paged[0].deploymentGroup.project.name).toBe("proj");
         await expect(client.getDeploymentGroupsMetrics("proj", "group-none")).resolves.toHaveLength(0);
     });

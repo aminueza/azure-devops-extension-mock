@@ -266,7 +266,7 @@ describe("TaskAgentRestClient deployment machines and targets", () => {
         expect(targets.continuationToken).toBeNull();
     });
 
-    it("echoes the continuation token and honours top", async () => {
+    it("honours top and returns the token of the next page", async () => {
         const targets = await client.getDeploymentTargets(
             "proj",
             91,
@@ -280,7 +280,7 @@ describe("TaskAgentRestClient deployment machines and targets", () => {
             2
         );
         expect(targets.map(t => t.id)).toEqual([900, 901]);
-        expect(targets.continuationToken).toBe("next-page");
+        expect(targets.continuationToken).toBe("2");
     });
 
     it("matches target names partially when asked", async () => {

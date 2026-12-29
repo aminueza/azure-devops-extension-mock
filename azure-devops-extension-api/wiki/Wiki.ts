@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf, takePage } from "../common/pagedList";
 import {
     WikiRestClient,
     WikiV2,
@@ -138,13 +139,14 @@ export class MockWikiRestClient extends RestClientBase {
         _wikiIdentifier: string,
         _pageId: number,
         top?: number,
-        _continuationToken?: string,
+        continuationToken?: string,
         _excludeDeleted?: boolean,
         _expand?: CommentExpandOptions,
         _order?: CommentSortOrder,
         _parentId?: number
     ): Promise<CommentList> {
-        return Promise.resolve(makeCommentList(comments.slice(0, top ?? comments.length)));
+        const page = takePage(comments, top, continuationToken);
+        return Promise.resolve({ ...makeCommentList(page.items), continuationToken: page.continuationToken ?? "" });
     }
 
     updateComment(
@@ -205,10 +207,7 @@ export class MockWikiRestClient extends RestClientBase {
         _wikiIdentifier: string,
         _versionDescriptor?: GitVersionDescriptor
     ): Promise<PagedList<WikiPageDetail>> {
-        const batch: PagedList<WikiPageDetail> = Object.assign(pageDetails.slice(0, pagesBatchRequest.top), {
-            continuationToken: null
-        });
-        return Promise.resolve(batch);
+        return Promise.resolve(pageOf(pageDetails, pagesBatchRequest.top, pagesBatchRequest.continuationToken));
     }
 
     getPagePaths(

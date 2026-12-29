@@ -163,7 +163,7 @@ describe("TaskAgentRestClient mock", () => {
         const page = await client.getDeploymentGroups("proj");
         expect(page).toBe(deploymentGroupsPage);
         expect(page.length).toBe(2);
-        expect(page.continuationToken).toBe("");
+        expect(page.continuationToken).toBeNull();
         expect(page[0].machines).toEqual([]);
     });
 

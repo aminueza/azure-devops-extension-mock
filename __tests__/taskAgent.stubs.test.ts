@@ -114,10 +114,10 @@ describe("TaskAgentRestClient environments, resources and packages", () => {
         expect(records.continuationToken).toBeNull();
     });
 
-    it("limits deployment records and echoes the continuation token", async () => {
+    it("limits deployment records and returns the token of the next page", async () => {
         const records = await client.getEnvironmentDeploymentExecutionRecords("proj", 51, "next", 2);
         expect(records.length).toBe(2);
-        expect(records.continuationToken).toBe("next");
+        expect(records.continuationToken).toBe("2");
     });
 
     it("makes a succeeded deployment record", () => {
@@ -174,10 +174,10 @@ describe("TaskAgentRestClient environments, resources and packages", () => {
         expect([...list]).toEqual([]);
     });
 
-    it("limits environments and echoes the continuation token", async () => {
+    it("limits environments and returns the token of the next page", async () => {
         const list = await client.getEnvironments("proj", undefined, "next", 1);
         expect(list.map(e => e.id)).toEqual([environments[0].id]);
-        expect(list.continuationToken).toBe("next");
+        expect(list.continuationToken).toBe("1");
     });
 
     it("seeds environments with distinct names and ids", () => {
@@ -392,10 +392,10 @@ describe("TaskAgentRestClient environments, resources and packages", () => {
         expect([...none]).toEqual([]);
     });
 
-    it("filters virtual machines by tags, limits them and echoes the token", async () => {
+    it("filters virtual machines by tags and limits them", async () => {
         const tagged = await client.getVirtualMachines("proj", 61, 71, "next", undefined, undefined, ["db", "staging"]);
         expect(tagged.map(m => m.id)).toEqual([virtualMachines[1].id, virtualMachines[3].id]);
-        expect(tagged.continuationToken).toBe("next");
+        expect(tagged.continuationToken).toBeNull();
         const limited = await client.getVirtualMachines("proj", 61, 71, undefined, undefined, undefined, ["web"], 1);
         expect(limited.map(m => m.id)).toEqual([virtualMachines[0].id]);
     });

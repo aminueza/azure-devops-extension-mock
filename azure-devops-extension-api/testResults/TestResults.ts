@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf, takePage } from "../common/pagedList";
 import { TestResultsRestClient } from "azure-devops-extension-api/TestResults";
 import {
     AggregatedDataForResultTrend,
@@ -152,8 +153,6 @@ import {
     testTags
 } from "./Data";
 
-const page = <T>(items: T[]): PagedList<T> => Object.assign([...items], { continuationToken: null });
-
 const paginate = <T>(items: T[], skip?: number, top?: number): T[] => {
     const start = skip ?? 0;
     return items.slice(start, start + (top ?? items.length));
@@ -180,25 +179,26 @@ const queryBlobAttachments = (
     );
 };
 
-const groupsForFields = (fields?: string[]): PagedList<FieldDetailsForTestResults> => {
+const groupsForFields = (fields?: string[], continuationToken?: string): PagedList<FieldDetailsForTestResults> => {
     const groups = fields
         ? fields.map(fieldName => ({ ...makeFieldDetailsForTestResults(), fieldName }))
         : resultGroups;
-    return page(groups);
+    return pageOf(groups, undefined, continuationToken);
 };
 
 const pageLogs = (
     type: TestLogType,
     scope: Partial<TestLogReference>,
     fileNamePrefix?: string,
-    top?: number
+    top?: number,
+    continuationToken?: string
 ): PagedList<TestLog> => {
     const scoped = testLogs.map(log => ({ ...log, logReference: { ...log.logReference, ...scope, type } }));
     const matched = scoped.filter(log => {
         const filePath = log.logReference.filePath;
         return fileNamePrefix === undefined || filePath.slice(filePath.lastIndexOf("/") + 1).startsWith(fileNamePrefix);
     });
-    return page(paginate(matched, 0, top));
+    return pageOf(matched, top, continuationToken);
 };
 
 const summaryFor = (testResultsContext: TestResultsContext): TestResultSummary => ({
@@ -632,9 +632,9 @@ export class MockTestResultsRestClient extends RestClientBase {
         _buildId: number,
         _publishContext: string,
         fields?: string[],
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<FieldDetailsForTestResults>> {
-        return Promise.resolve(groupsForFields(fields));
+        return Promise.resolve(groupsForFields(fields, continuationToken));
     }
 
     getResultGroupsByRelease(
@@ -643,9 +643,9 @@ export class MockTestResultsRestClient extends RestClientBase {
         _publishContext: string,
         _releaseEnvId?: number,
         fields?: string[],
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<FieldDetailsForTestResults>> {
-        return Promise.resolve(groupsForFields(fields));
+        return Promise.resolve(groupsForFields(fields, continuationToken));
     }
 
     queryTestResultsMetaData(
@@ -722,10 +722,10 @@ export class MockTestResultsRestClient extends RestClientBase {
         _buildId: number,
         _publishContext?: string,
         _outcomes?: TestOutcome[],
-        _top?: number,
-        _continuationToken?: string
+        top?: number,
+        continuationToken?: string
     ): Promise<PagedList<ShallowTestCaseResult>> {
-        return Promise.resolve(shallowResults);
+        return Promise.resolve(pageOf(shallowResults, top, continuationToken));
     }
 
     getTestResultsByPipeline(
@@ -736,10 +736,10 @@ export class MockTestResultsRestClient extends RestClientBase {
         _jobName?: string,
         _outcomes?: TestOutcome[],
         _includeAllBuildRuns?: boolean,
-        _top?: number,
-        _continuationToken?: string
+        top?: number,
+        continuationToken?: string
     ): Promise<PagedList<ShallowTestCaseResult>> {
-        return Promise.resolve(shallowResults);
+        return Promise.resolve(pageOf(shallowResults, top, continuationToken));
     }
 
     getTestResultsByRelease(
@@ -748,10 +748,10 @@ export class MockTestResultsRestClient extends RestClientBase {
         _releaseEnvid?: number,
         _publishContext?: string,
         _outcomes?: TestOutcome[],
-        _top?: number,
-        _continuationToken?: string
+        top?: number,
+        continuationToken?: string
     ): Promise<PagedList<ShallowTestCaseResult>> {
-        return Promise.resolve(shallowResults);
+        return Promise.resolve(pageOf(shallowResults, top, continuationToken));
     }
 
     testResultsGroupDetails(
@@ -892,14 +892,14 @@ export class MockTestResultsRestClient extends RestClientBase {
         _runTitle?: string,
         top?: number,
         _sortOrder?: TestRunSortOrderType,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<TestRun>> {
         const matched = queryableTestRuns.filter(run => {
             const updated = run.lastUpdatedDate.getTime();
             const inRange = updated >= minLastUpdatedDate.getTime() && updated <= maxLastUpdatedDate.getTime();
             return inRange && (state === undefined || run.state === TestRunState[state]);
         });
-        return Promise.resolve(page(paginate(matched, 0, top)));
+        return Promise.resolve(pageOf(matched, top, continuationToken));
     }
 
     updateTestRun(runUpdateModel: RunUpdateModel, _project: string, runId: number): Promise<TestRun> {
@@ -933,9 +933,9 @@ export class MockTestResultsRestClient extends RestClientBase {
         _testResultId: number,
         _testSubResultId: number,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<TestCaseResult[]> {
-        return Promise.resolve(paginate(testResults, 0, top));
+        return Promise.resolve(takePage(testResults, top, continuationToken).items);
     }
 
     getTestRunStatistics(_project: string, runId: number): Promise<TestRunStatistic> {
@@ -1058,9 +1058,9 @@ export class MockTestResultsRestClient extends RestClientBase {
         fileNamePrefix?: string,
         _fetchMetaData?: boolean,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<TestLog>> {
-        return Promise.resolve(pageLogs(type, { buildId }, fileNamePrefix, top));
+        return Promise.resolve(pageLogs(type, { buildId }, fileNamePrefix, top, continuationToken));
     }
 
     getTestResultLogs(
@@ -1072,9 +1072,9 @@ export class MockTestResultsRestClient extends RestClientBase {
         fileNamePrefix?: string,
         _fetchMetaData?: boolean,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<TestLog>> {
-        return Promise.resolve(pageLogs(type, { runId, resultId }, fileNamePrefix, top));
+        return Promise.resolve(pageLogs(type, { runId, resultId }, fileNamePrefix, top, continuationToken));
     }
 
     getTestSubResultLogs(
@@ -1087,9 +1087,11 @@ export class MockTestResultsRestClient extends RestClientBase {
         fileNamePrefix?: string,
         _fetchMetaData?: boolean,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<TestLog>> {
-        return Promise.resolve(pageLogs(type, { runId, resultId, subResultId }, fileNamePrefix, top));
+        return Promise.resolve(
+            pageLogs(type, { runId, resultId, subResultId }, fileNamePrefix, top, continuationToken)
+        );
     }
 
     getTestRunLogs(
@@ -1100,9 +1102,9 @@ export class MockTestResultsRestClient extends RestClientBase {
         fileNamePrefix?: string,
         _fetchMetaData?: boolean,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<TestLog>> {
-        return Promise.resolve(pageLogs(type, { runId }, fileNamePrefix, top));
+        return Promise.resolve(pageLogs(type, { runId }, fileNamePrefix, top, continuationToken));
     }
 
     getTestLogStoreEndpointDetailsForBuildLog(
@@ -1281,9 +1283,9 @@ export class MockTestResultsRestClient extends RestClientBase {
         _outcomes?: TestOutcome[],
         _includeAllBuildRuns?: boolean,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<TestCaseResult>> {
-        return Promise.resolve(page(paginate(testResults, 0, top)));
+        return Promise.resolve(pageOf(testResults, top, continuationToken));
     }
 
     getTestRunsBySessionId(_project: string, _sessionId: number): Promise<number[]> {

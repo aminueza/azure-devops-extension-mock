@@ -102,7 +102,7 @@ describe("TaskAgentRestClient requests, sessions and messages", () => {
     it("pages requests down to top and stamps the pool", async () => {
         const paged = await client.getAgentRequests(55, 2);
         expect(paged).toHaveLength(2);
-        expect(paged.continuationToken).toBeNull();
+        expect(paged.continuationToken).toBe("2");
         expect(paged.every(r => r.poolId === 55)).toBe(true);
     });
 
@@ -142,7 +142,7 @@ describe("TaskAgentRestClient requests, sessions and messages", () => {
     it("pages requests for a queue and echoes the project scope", async () => {
         const paged = await client.getAgentRequestsForQueue("proj", seeded.queueId, 5, "next");
         expect(paged).toHaveLength(1);
-        expect(paged.continuationToken).toBe("next");
+        expect(paged.continuationToken).toBeNull();
         expect(paged[0].scopeId).toBe("proj");
     });
 

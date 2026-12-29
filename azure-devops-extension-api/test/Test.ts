@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf } from "../common/pagedList";
 import {
     TestRestClient,
     TestRun,
@@ -367,10 +368,10 @@ export class MockTestRestClient extends RestClientBase {
         _releaseEnvid?: number,
         _publishContext?: string,
         _outcomes?: TestOutcome[],
-        _top?: number,
-        _continuationToken?: string
+        top?: number,
+        continuationToken?: string
     ): Promise<PagedList<ShallowTestCaseResult>> {
-        return Promise.resolve(shallowResults);
+        return Promise.resolve(pageOf(shallowResults, top, continuationToken));
     }
 
     getTestResultDetailsForBuild(
@@ -611,12 +612,12 @@ export class MockTestRestClient extends RestClientBase {
         _buildId: number,
         _publishContext: string,
         fields?: string[],
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<FieldDetailsForTestResults>> {
         const groups = fields
             ? fields.map(fieldName => ({ ...makeFieldDetailsForTestResults(), fieldName }))
             : resultGroups;
-        return Promise.resolve(Object.assign([...groups], { continuationToken: null }));
+        return Promise.resolve(pageOf(groups, undefined, continuationToken));
     }
 
     getResultGroupsByRelease(
@@ -625,12 +626,12 @@ export class MockTestRestClient extends RestClientBase {
         _publishContext: string,
         _releaseEnvId?: number,
         fields?: string[],
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<FieldDetailsForTestResults>> {
         const groups = fields
             ? fields.map(fieldName => ({ ...makeFieldDetailsForTestResults(), fieldName }))
             : resultGroups;
-        return Promise.resolve(Object.assign([...groups], { continuationToken: null }));
+        return Promise.resolve(pageOf(groups, undefined, continuationToken));
     }
 
     queryTestResultsMetaData(testReferenceIds: string[], _project: string): Promise<TestResultMetaData[]> {
@@ -742,15 +743,15 @@ export class MockTestRestClient extends RestClientBase {
         _releaseEnvIds?: number[],
         _releaseEnvDefIds?: number[],
         _runTitle?: string,
-        _top?: number,
-        _continuationToken?: string
+        top?: number,
+        continuationToken?: string
     ): Promise<PagedList<TestRun>> {
         const matched = queryableTestRuns.filter(run => {
             const updated = run.lastUpdatedDate.getTime();
             const inRange = updated >= minLastUpdatedDate.getTime() && updated <= maxLastUpdatedDate.getTime();
             return inRange && (state === undefined || run.state === TestRunState[state]);
         });
-        return Promise.resolve(Object.assign([...matched], { continuationToken: null }));
+        return Promise.resolve(pageOf(matched, top, continuationToken));
     }
 
     queryTestHistory(filter: TestHistoryQuery, _project: string): Promise<TestHistoryQuery> {

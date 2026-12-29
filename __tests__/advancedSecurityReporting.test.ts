@@ -169,7 +169,7 @@ describe("ReportingRestClient mock", () => {
     it("limits the combined alerts with top", async () => {
         const list = await client.getCombinedAlertsForOrg(undefined, 2, "token");
         expect([...list]).toEqual(dashboardAlerts.slice(0, 2));
-        expect(list.continuationToken).toBeNull();
+        expect(list.continuationToken).toBe("2");
     });
 
     it("filters the combined alerts by type", async () => {

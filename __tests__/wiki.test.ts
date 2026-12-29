@@ -203,7 +203,7 @@ describe("WikiRestClient mock", () => {
             version
         );
         expect(batch.length).toBe(2);
-        expect(batch.continuationToken).toBeNull();
+        expect(batch.continuationToken).toBe("2");
         for (const detail of batch) {
             expect(typeof detail.id).toBe("number");
             expect(detail.path.startsWith("/")).toBe(true);
