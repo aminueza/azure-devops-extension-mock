@@ -169,6 +169,20 @@ await manager.getDocuments("notes"); // [{ id: "…", __etag: 1, text: "first" }
 - `stateful.reset()`, `stateful.disable()` and `resetExtensionData()` empty
   the store.
 
+Three services that read the page or search for identities are mocked too.
+They return the seeded fixtures of the REST mocks:
+
+- `BuildServiceIds.BuildPageDataService`: `getBuildPageData` returns a
+  seeded build and a seeded build definition.
+- `GitServiceIds.VersionControlRepositoryService`: `getCurrentGitRepository`
+  returns a repository that `GitRestClient.getRepositories` also lists.
+- `IdentityServiceIds.IdentityService`
+  (`"ms.vss-features.identity-service"`): `searchIdentitiesAsync` searches
+  the seeded identities by display name, mail and id. `getIdentityMruAsync`,
+  `addMruIdentitiesAsync` and `removeMruIdentitiesAsync` keep a list in
+  memory, and `resetIdentityService()` restores it. `getConnections` returns
+  seeded managers and direct reports.
+
 ### `getPageContext`, `getUser`, `getHost`, …
 
 Re-exported from `azure-devops-extension-mock/sdk`, matching the real SDK's

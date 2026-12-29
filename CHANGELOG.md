@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
 - `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+- Mocks for three more host services, so `getService` no longer throws for them. `MockBuildPageDataService` (`BuildServiceIds.BuildPageDataService`) returns a seeded build and a seeded build definition. `MockVersionControlRepositoryService` (`GitServiceIds.VersionControlRepositoryService`) returns a repository that `GitRestClient.getRepositories` also lists. `MockIdentityService` (`ms.vss-features.identity-service`) searches seeded identities, keeps the most recently used list in memory and returns seeded connections; `resetIdentityService()` restores the list. The identity service id is a literal and the identity shapes are declared inline, because `azure-devops-extension-api/Identities` loads the real SDK. The readme section on `getService` lists the three services.
 
 ### Changed
 

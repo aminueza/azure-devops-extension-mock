@@ -1,7 +1,7 @@
 import { CommonServiceIds } from "azure-devops-extension-api/Common";
 import { AccountsRestClient } from "azure-devops-extension-api/Accounts";
 import { AlertRestClient } from "azure-devops-extension-api/Alert";
-import { BuildRestClient } from "azure-devops-extension-api/Build";
+import { BuildRestClient, BuildServiceIds } from "azure-devops-extension-api/Build";
 import { ContributionsRestClient } from "azure-devops-extension-api/Contributions";
 import { CoreRestClient } from "azure-devops-extension-api/Core";
 import { DashboardRestClient } from "azure-devops-extension-api/Dashboard";
@@ -11,7 +11,7 @@ import { FeatureAvailabilityRestClient } from "azure-devops-extension-api/Featur
 import { FeatureManagementRestClient } from "azure-devops-extension-api/FeatureManagement";
 import { FileContainerRestClient } from "azure-devops-extension-api/FileContainer";
 import { GalleryRestClient } from "azure-devops-extension-api/Gallery";
-import { GitRestClient } from "azure-devops-extension-api/Git";
+import { GitRestClient, GitServiceIds } from "azure-devops-extension-api/Git";
 import { GraphRestClient } from "azure-devops-extension-api/Graph";
 import { LocationsRestClient } from "azure-devops-extension-api/Locations";
 import { ManagementRestClient } from "azure-devops-extension-api/Management";
@@ -124,13 +124,23 @@ registerMockClient(WorkItemTrackingProcessRestClient, MockWorkItemTrackingProces
 registerMockClient(WorkItemTrackingRestClient, MockWorkItemTrackingRestClient);
 registerMockClient(WorkRestClient, MockBoardsRestClient);
 
+import {
+    IDENTITY_SERVICE_ID,
+    MockBuildPageDataService,
+    MockIdentityService,
+    MockVersionControlRepositoryService
+} from "./common/PageServices";
+
 const serviceDictionary: { [key: string]: unknown } = {
     [CommonServiceIds.ExtensionDataService]: MockExtensionDataService,
     [CommonServiceIds.GlobalMessagesService]: MockGlobalMessagesService,
     [CommonServiceIds.HostNavigationService]: MockHostNavigationService,
     [CommonServiceIds.HostPageLayoutService]: MockHostPageLayoutService,
     [CommonServiceIds.LocationService]: MockLocationService,
-    [CommonServiceIds.ProjectPageService]: MockProjectPageService
+    [CommonServiceIds.ProjectPageService]: MockProjectPageService,
+    [BuildServiceIds.BuildPageDataService]: MockBuildPageDataService,
+    [GitServiceIds.VersionControlRepositoryService]: MockVersionControlRepositoryService,
+    [IDENTITY_SERVICE_ID]: MockIdentityService
 };
 
 /**
@@ -170,6 +180,13 @@ export { mockClient, registerMockClient, getRegisteredMockClient, MockOverrides 
 export { stateful } from "./common/state";
 export { resetExtensionData } from "./common/extensionData";
 export type { ExtensionDocument } from "./common/extensionData";
+export {
+    MockBuildPageDataService,
+    MockIdentityService,
+    MockVersionControlRepositoryService,
+    resetIdentityService
+} from "./common/PageServices";
+export type { MockIdentity } from "./common/PageServices";
 
 // Re-export mock clients for direct import.
 export {
