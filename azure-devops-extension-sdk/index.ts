@@ -10,10 +10,15 @@ import type {
 import { getContext } from "../azure-devops-extension-api/common/context";
 import { fake } from "../azure-devops-extension-api/common/fixtures";
 import { instanceObjects } from "../azure-devops-extension-api/common/WorkItemNotificationListener";
+import { recordHostCall } from "../azure-devops-extension-api/common/hostCalls";
 import { getService as getMockService } from "../azure-devops-extension-api";
 
 export { resetContext, setContext } from "../azure-devops-extension-api/common/context";
 export type { MockContext, MockContextOverrides } from "../azure-devops-extension-api/common/context";
+export { hostCalls } from "../azure-devops-extension-api/common/hostCalls";
+export type { HostCall } from "../azure-devops-extension-api/common/hostCalls";
+
+const SDK = "SDK";
 
 export const sdkVersion = 4.2;
 
@@ -86,7 +91,7 @@ export const getPageContext = (): IPageContext => {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const register = <T = any>(instanceId: string, instance: T) => {
     instanceObjects[instanceId] = instance;
-    console.log("Registering instance: " + instanceId);
+    recordHostCall(SDK, "register", instanceId, instance);
 };
 
 /**
@@ -95,7 +100,7 @@ export const register = <T = any>(instanceId: string, instance: T) => {
  * */
 export const unregister = (instanceId: string) => {
     delete instanceObjects[instanceId];
-    console.log("Unregistering instance: " + instanceId);
+    recordHostCall(SDK, "unregister", instanceId);
 };
 
 /**
@@ -113,27 +118,27 @@ export const getAccessToken = (): Promise<string> =>
  * Mocking SDK.notifyLoadSucceeded does nothing
  * */
 export const resize = (width?: number, height?: number) => {
-    console.log(`Resizing to ${width}x${height}`);
+    recordHostCall(SDK, "resize", width, height);
 };
 
 /**
  * Mocking SDK.notifyLoadSucceeded does nothing
  * */
 export const applyTheme = (themeData: { [varName: string]: string }) => {
-    console.log(`Applying theme: ${JSON.stringify(themeData)}`);
+    recordHostCall(SDK, "applyTheme", themeData);
 };
 
 let nestedAppAuthEnabled = false;
 
 export const enableNestedAppAuth = (): Promise<void> => {
     nestedAppAuthEnabled = true;
-    console.log("Enabling nested app auth");
+    recordHostCall(SDK, "enableNestedAppAuth");
     return Promise.resolve();
 };
 
 export const disableNestedAppAuth = (): void => {
     nestedAppAuthEnabled = false;
-    console.log("Disabling nested app auth");
+    recordHostCall(SDK, "disableNestedAppAuth");
 };
 
 export const isNestedAppAuthEnabled = (): boolean => nestedAppAuthEnabled;

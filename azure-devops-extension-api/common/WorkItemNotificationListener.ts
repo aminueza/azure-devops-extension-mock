@@ -4,26 +4,27 @@ import {
     IWorkItemLoadedArgs,
     IWorkItemNotificationListener
 } from "azure-devops-extension-api/WorkItemTracking";
+import { recordHostCall } from "./hostCalls";
 
 export const instanceObjects: Record<string, unknown> = {};
 
 export const WorkItemNotificationListener: IWorkItemNotificationListener = {
     onLoaded: function (workItemLoadedArgs: IWorkItemLoadedArgs): void {
-        console.log(`onLoaded: ${JSON.stringify(workItemLoadedArgs)}`);
+        recordHostCall("WorkItemNotificationListener", "onLoaded", workItemLoadedArgs);
     },
     onFieldChanged: function (fieldChangedArgs: IWorkItemFieldChangedArgs): void {
-        console.log(`onFieldChanged: ${JSON.stringify(fieldChangedArgs)}`);
+        recordHostCall("WorkItemNotificationListener", "onFieldChanged", fieldChangedArgs);
     },
     onSaved: function (savedEventArgs: IWorkItemChangedArgs): void {
-        console.log(`onSaved: ${JSON.stringify(savedEventArgs)}`);
+        recordHostCall("WorkItemNotificationListener", "onSaved", savedEventArgs);
     },
     onRefreshed: function (refreshEventArgs: IWorkItemChangedArgs): void {
-        console.log(`onRefreshed: ${JSON.stringify(refreshEventArgs)}`);
+        recordHostCall("WorkItemNotificationListener", "onRefreshed", refreshEventArgs);
     },
     onReset: function (undoEventArgs: IWorkItemChangedArgs): void {
-        console.log(`onReset: ${JSON.stringify(undoEventArgs)}`);
+        recordHostCall("WorkItemNotificationListener", "onReset", undoEventArgs);
     },
     onUnloaded: function (unloadedEventArgs: IWorkItemChangedArgs): void {
-        console.log(`onUnloaded: ${JSON.stringify(unloadedEventArgs)}`);
+        recordHostCall("WorkItemNotificationListener", "onUnloaded", unloadedEventArgs);
     }
 };

@@ -15,6 +15,11 @@ import {
 } from "azure-devops-extension-api/Common";
 import { getContext } from "./context";
 import { fake } from "./fixtures";
+import { recordHostCall, trackOpenDialog } from "./hostCalls";
+
+const LAYOUT = "HostPageLayoutService";
+const NAVIGATION = "HostNavigationService";
+const MESSAGES = "GlobalMessagesService";
 
 /**
  * Mocking IProjectPageService to return
@@ -59,26 +64,22 @@ export const MockHostPageLayoutService: IHostPageLayoutService = {
     getFullScreenMode: async () => fake.datatype.boolean(),
 
     openCustomDialog: <TResult>(contentContributionId: string, options?: IDialogOptions<TResult>) => {
-        console.log(`Opening custom dialog with ID: ${contentContributionId}`);
-        if (options) {
-            console.log(`Dialog options: ${JSON.stringify(options)}`);
-        }
+        recordHostCall(LAYOUT, "openCustomDialog", contentContributionId, options);
+        trackOpenDialog(options);
     },
 
     openMessageDialog: (message: string, options?: IMessageDialogOptions) => {
-        console.log(`Opening message dialog with message: ${message}`);
-        if (options) {
-            console.log(`Message dialog options: ${JSON.stringify(options)}`);
-        }
+        recordHostCall(LAYOUT, "openMessageDialog", message, options);
+        trackOpenDialog(options);
     },
 
     openPanel: <TResult>(contentContributionId: string, options: IPanelOptions<TResult>) => {
-        console.log(`Opening panel with ID: ${contentContributionId}`);
-        console.log(`Panel options: ${JSON.stringify(options)}`);
+        recordHostCall(LAYOUT, "openPanel", contentContributionId, options);
+        trackOpenDialog(options);
     },
 
     setFullScreenMode: (fullScreenMode: boolean) => {
-        console.log(`Setting full screen mode: ${fullScreenMode}`);
+        recordHostCall(LAYOUT, "setFullScreenMode", fullScreenMode);
     }
 };
 
@@ -111,7 +112,7 @@ export const MockHostNavigationService: IHostNavigationService = {
     }),
 
     navigate: (url: string) => {
-        console.log(`Navigating to: ${url}`);
+        recordHostCall(NAVIGATION, "navigate", url);
     },
 
     onHashChanged: (callback: (hash: string) => void) => {
@@ -119,27 +120,27 @@ export const MockHostNavigationService: IHostNavigationService = {
     },
 
     openNewWindow: (url: string, features: string) => {
-        console.log(`Opening a new window with URL: ${url} and features: ${features}`);
+        recordHostCall(NAVIGATION, "openNewWindow", url, features);
     },
 
     reload: () => {
-        console.log(`Reloading parent frame.`);
+        recordHostCall(NAVIGATION, "reload");
     },
 
     replaceHash: (hash: string) => {
-        console.log(`Replacing current hash with: ${hash}`);
+        recordHostCall(NAVIGATION, "replaceHash", hash);
     },
 
     setDocumentTitle: (title: string) => {
-        console.log(`Setting document title to: ${title}`);
+        recordHostCall(NAVIGATION, "setDocumentTitle", title);
     },
 
     setHash: (hash: string) => {
-        console.log(`Setting hash to: ${hash}`);
+        recordHostCall(NAVIGATION, "setHash", hash);
     },
 
     setQueryParams: (parameters: { [key: string]: string }) => {
-        console.log(`Setting query parameters to: ${JSON.stringify(parameters)}`);
+        recordHostCall(NAVIGATION, "setQueryParams", parameters);
     }
 };
 
@@ -149,23 +150,23 @@ export const MockHostNavigationService: IHostNavigationService = {
  * */
 export const MockGlobalMessagesService: IGlobalMessagesService = {
     addBanner(banner: IGlobalMessageBanner) {
-        console.log(`Adding banner: ${JSON.stringify(banner)}`);
+        recordHostCall(MESSAGES, "addBanner", banner);
     },
 
     addDialog(dialog: IGlobalDialog) {
-        console.log(`Adding dialog: ${JSON.stringify(dialog)}`);
+        recordHostCall(MESSAGES, "addDialog", dialog);
     },
 
     addToast(toast: IToast) {
-        console.log(`Adding toast: ${JSON.stringify(toast)}`);
+        recordHostCall(MESSAGES, "addToast", toast);
     },
 
     closeBanner() {
-        console.log(`Closing banner.`);
+        recordHostCall(MESSAGES, "closeBanner");
     },
 
     closeDialog() {
-        console.log(`Closing dialog.`);
+        recordHostCall(MESSAGES, "closeDialog");
     }
 };
 

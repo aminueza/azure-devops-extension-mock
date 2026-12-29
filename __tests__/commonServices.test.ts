@@ -6,7 +6,7 @@ import {
     ILocationService,
     IProjectPageService
 } from "azure-devops-extension-api/Common";
-import { getService } from "../azure-devops-extension-api";
+import { getService, hostCalls } from "../azure-devops-extension-api";
 import { RestClientBase, RestClientRequestParams } from "../azure-devops-extension-api/common/RestClientBase";
 import {
     WorkItemNotificationListener,
@@ -14,6 +14,12 @@ import {
 } from "../azure-devops-extension-api/common/WorkItemNotificationListener";
 
 let logSpy: jest.SpyInstance;
+
+const recorded = (): string => JSON.stringify(hostCalls.all());
+
+afterEach(() => {
+    expect(logSpy).not.toHaveBeenCalled();
+});
 
 describe("MockProjectPageService", () => {
     beforeAll(() => {
@@ -81,7 +87,7 @@ describe("MockHostPageLayoutService", () => {
         jest.restoreAllMocks();
     });
     beforeEach(() => {
-        logSpy.mockClear();
+        hostCalls.reset();
     });
 
     const svc = getService<IHostPageLayoutService>(CommonServiceIds.HostPageLayoutService);
@@ -92,37 +98,37 @@ describe("MockHostPageLayoutService", () => {
 
     it("opens a custom dialog without options", () => {
         svc.openCustomDialog("dialog-id");
-        expect(logSpy).toHaveBeenCalledTimes(1);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("dialog-id"));
+        expect(hostCalls.all()).toHaveLength(1);
+        expect(recorded()).toContain("dialog-id");
     });
 
     it("opens a custom dialog with options", () => {
         svc.openCustomDialog("dialog-id", { title: "T" });
-        expect(logSpy).toHaveBeenCalledTimes(2);
-        expect(logSpy).toHaveBeenLastCalledWith(expect.stringContaining('"title":"T"'));
+        expect(hostCalls.all()).toHaveLength(1);
+        expect(recorded()).toContain('"title":"T"');
     });
 
     it("opens a message dialog without options", () => {
         svc.openMessageDialog("hello");
-        expect(logSpy).toHaveBeenCalledTimes(1);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("hello"));
+        expect(hostCalls.all()).toHaveLength(1);
+        expect(recorded()).toContain("hello");
     });
 
     it("opens a message dialog with options", () => {
         svc.openMessageDialog("hello", { okText: "Go" });
-        expect(logSpy).toHaveBeenCalledTimes(2);
-        expect(logSpy).toHaveBeenLastCalledWith(expect.stringContaining('"okText":"Go"'));
+        expect(hostCalls.all()).toHaveLength(1);
+        expect(recorded()).toContain('"okText":"Go"');
     });
 
     it("opens a panel", () => {
         svc.openPanel("panel-id", { title: "P" } as any);
-        expect(logSpy).toHaveBeenCalledTimes(2);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("panel-id"));
+        expect(hostCalls.all()).toHaveLength(1);
+        expect(recorded()).toContain("panel-id");
     });
 
     it("sets full screen mode", () => {
         svc.setFullScreenMode(true);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("true"));
+        expect(recorded()).toContain("true");
     });
 });
 
@@ -134,7 +140,7 @@ describe("MockHostNavigationService", () => {
         jest.restoreAllMocks();
     });
     beforeEach(() => {
-        logSpy.mockClear();
+        hostCalls.reset();
     });
 
     const svc = getService<IHostNavigationService>(CommonServiceIds.HostNavigationService);
@@ -162,7 +168,7 @@ describe("MockHostNavigationService", () => {
 
     it("navigates", () => {
         svc.navigate("https://x");
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("https://x"));
+        expect(recorded()).toContain("https://x");
     });
 
     it("invokes the hash changed callback", () => {
@@ -174,32 +180,32 @@ describe("MockHostNavigationService", () => {
 
     it("opens a new window", () => {
         svc.openNewWindow("https://y", "width=1");
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("width=1"));
+        expect(recorded()).toContain("width=1");
     });
 
     it("reloads", () => {
         svc.reload();
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Reloading"));
+        expect(recorded()).toContain('"reload"');
     });
 
     it("replaces the hash", () => {
         svc.replaceHash("#new");
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("#new"));
+        expect(recorded()).toContain("#new");
     });
 
     it("sets the document title", () => {
         svc.setDocumentTitle("Title");
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Title"));
+        expect(recorded()).toContain("Title");
     });
 
     it("sets the hash", () => {
         svc.setHash("#h");
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("#h"));
+        expect(recorded()).toContain("#h");
     });
 
     it("sets query params", () => {
         svc.setQueryParams({ q: "1" });
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"q":"1"'));
+        expect(recorded()).toContain('"q":"1"');
     });
 });
 
@@ -211,34 +217,34 @@ describe("MockGlobalMessagesService", () => {
         jest.restoreAllMocks();
     });
     beforeEach(() => {
-        logSpy.mockClear();
+        hostCalls.reset();
     });
 
     const svc = getService<IGlobalMessagesService>(CommonServiceIds.GlobalMessagesService);
 
     it("adds a banner", () => {
         svc.addBanner({ message: "b" } as any);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"message":"b"'));
+        expect(recorded()).toContain('"message":"b"');
     });
 
     it("adds a dialog", () => {
         svc.addDialog({ title: "d" } as any);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"title":"d"'));
+        expect(recorded()).toContain('"title":"d"');
     });
 
     it("adds a toast", () => {
         svc.addToast({ message: "t" } as any);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"message":"t"'));
+        expect(recorded()).toContain('"message":"t"');
     });
 
     it("closes the banner", () => {
         svc.closeBanner();
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Closing banner"));
+        expect(recorded()).toContain('"closeBanner"');
     });
 
     it("closes the dialog", () => {
         svc.closeDialog();
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Closing dialog"));
+        expect(recorded()).toContain('"closeDialog"');
     });
 });
 
@@ -250,41 +256,41 @@ describe("WorkItemNotificationListener", () => {
         jest.restoreAllMocks();
     });
     beforeEach(() => {
-        logSpy.mockClear();
+        hostCalls.reset();
     });
 
     it("exposes an empty instance registry", () => {
         expect(instanceObjects).toEqual({});
     });
 
-    it("logs on loaded", () => {
+    it("records on loaded", () => {
         WorkItemNotificationListener.onLoaded({ id: 1, isNew: false, isReadOnly: false } as any);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringMatching(/^onLoaded: .*"id":1/));
+        expect(hostCalls.last("onLoaded")?.args).toEqual([{ id: 1, isNew: false, isReadOnly: false }]);
     });
 
-    it("logs on field changed", () => {
+    it("records on field changed", () => {
         WorkItemNotificationListener.onFieldChanged({ id: 2, changedFields: { "System.Title": "x" } } as any);
-        expect(logSpy).toHaveBeenCalledWith(expect.stringMatching(/^onFieldChanged: .*System\.Title/));
+        expect(hostCalls.last("onFieldChanged")?.args).toEqual([{ id: 2, changedFields: { "System.Title": "x" } }]);
     });
 
-    it("logs on saved", () => {
+    it("records on saved", () => {
         WorkItemNotificationListener.onSaved({ id: 3 } as any);
-        expect(logSpy).toHaveBeenCalledWith('onSaved: {"id":3}');
+        expect(hostCalls.last("onSaved", "WorkItemNotificationListener")?.args).toEqual([{ id: 3 }]);
     });
 
-    it("logs on refreshed", () => {
+    it("records on refreshed", () => {
         WorkItemNotificationListener.onRefreshed({ id: 4 } as any);
-        expect(logSpy).toHaveBeenCalledWith('onRefreshed: {"id":4}');
+        expect(hostCalls.last("onRefreshed", "WorkItemNotificationListener")?.args).toEqual([{ id: 4 }]);
     });
 
-    it("logs on reset", () => {
+    it("records on reset", () => {
         WorkItemNotificationListener.onReset({ id: 5 } as any);
-        expect(logSpy).toHaveBeenCalledWith('onReset: {"id":5}');
+        expect(hostCalls.last("onReset", "WorkItemNotificationListener")?.args).toEqual([{ id: 5 }]);
     });
 
-    it("logs on unloaded", () => {
+    it("records on unloaded", () => {
         WorkItemNotificationListener.onUnloaded({ id: 6 } as any);
-        expect(logSpy).toHaveBeenCalledWith('onUnloaded: {"id":6}');
+        expect(hostCalls.last("onUnloaded", "WorkItemNotificationListener")?.args).toEqual([{ id: 6 }]);
     });
 });
 

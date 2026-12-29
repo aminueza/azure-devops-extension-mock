@@ -5,6 +5,7 @@ import {
     IExtensionDataService
 } from "azure-devops-extension-api/Common";
 import { fake } from "./fixtures";
+import { recordHostCall } from "./hostCalls";
 import { onReset } from "./state";
 
 export interface ExtensionDocument {
@@ -23,6 +24,7 @@ interface Scope {
 const SETTINGS_COLLECTION = "$settings";
 const DEFAULT_SCOPE_TYPE = "Default";
 const DEFAULT_SCOPE_VALUE = "Current";
+const MANAGER = "ExtensionDataManager";
 
 const store = new Map<string, Map<string, StoredDocument>>();
 const managers = new Map<string, IExtensionDataManager>();
@@ -61,15 +63,18 @@ const write = (
 
 const makeManager = (extensionId: string): IExtensionDataManager => ({
     getValue: async <T>(key: string, documentOptions?: IDocumentOptions): Promise<T> => {
+        recordHostCall(MANAGER, "getValue", key, documentOptions);
         const setting = store.get(collectionKey(extensionId, SETTINGS_COLLECTION, documentOptions))?.get(key);
         return setting === undefined ? documentOptions?.defaultValue : (setting.value as T);
     },
     setValue: async <T>(key: string, value: T, documentOptions?: IDocumentOptions): Promise<T> => {
+        recordHostCall(MANAGER, "setValue", key, value, documentOptions);
         const settings = openCollection(collectionKey(extensionId, SETTINGS_COLLECTION, documentOptions));
         write(settings, { id: key, __etag: -1, value }, settings.get(key));
         return value;
     },
     getDocument: async (collectionName: string, id: string, documentOptions?: IDocumentOptions) => {
+        recordHostCall(MANAGER, "getDocument", collectionName, id, documentOptions);
         const found = store.get(collectionKey(extensionId, collectionName, documentOptions))?.get(id);
         if (found === undefined) {
             throw failure(404, `The document ${id} does not exist in the collection ${collectionName}`);
@@ -77,10 +82,12 @@ const makeManager = (extensionId: string): IExtensionDataManager => ({
         return { ...found };
     },
     getDocuments: async (collectionName: string, documentOptions?: IDocumentOptions) => {
+        recordHostCall(MANAGER, "getDocuments", collectionName, documentOptions);
         const documents = store.get(collectionKey(extensionId, collectionName, documentOptions));
         return [...(documents?.values() ?? [])].map(found => ({ ...found }));
     },
     createDocument: async (collectionName: string, doc: ExtensionDocument, documentOptions?: IDocumentOptions) => {
+        recordHostCall(MANAGER, "createDocument", collectionName, doc, documentOptions);
         const documents = openCollection(collectionKey(extensionId, collectionName, documentOptions));
         if (find(documents, doc.id) !== undefined) {
             throw failure(400, `The document ${doc.id} already exists in the collection ${collectionName}`);
@@ -88,10 +95,12 @@ const makeManager = (extensionId: string): IExtensionDataManager => ({
         return write(documents, doc, undefined);
     },
     setDocument: async (collectionName: string, doc: ExtensionDocument, documentOptions?: IDocumentOptions) => {
+        recordHostCall(MANAGER, "setDocument", collectionName, doc, documentOptions);
         const documents = openCollection(collectionKey(extensionId, collectionName, documentOptions));
         return write(documents, doc, find(documents, doc.id));
     },
     updateDocument: async (collectionName: string, doc: ExtensionDocument, documentOptions?: IDocumentOptions) => {
+        recordHostCall(MANAGER, "updateDocument", collectionName, doc, documentOptions);
         const documents = openCollection(collectionKey(extensionId, collectionName, documentOptions));
         const existing = find(documents, doc.id);
         if (existing === undefined) {
@@ -100,24 +109,29 @@ const makeManager = (extensionId: string): IExtensionDataManager => ({
         return write(documents, doc, existing);
     },
     deleteDocument: async (collectionName: string, id: string, documentOptions?: IDocumentOptions) => {
+        recordHostCall(MANAGER, "deleteDocument", collectionName, id, documentOptions);
         store.get(collectionKey(extensionId, collectionName, documentOptions))?.delete(id);
     },
-    queryCollectionsByName: async (collectionNames: string[]) =>
-        collectionNames.map(collectionName => ({
+    queryCollectionsByName: async (collectionNames: string[]) => {
+        recordHostCall(MANAGER, "queryCollectionsByName", collectionNames);
+        return collectionNames.map(collectionName => ({
             collectionName,
             scopeType: DEFAULT_SCOPE_TYPE,
             scopeValue: DEFAULT_SCOPE_VALUE,
             documents: [...(store.get(collectionKey(extensionId, collectionName))?.values() ?? [])].map(found => ({
                 ...found
             }))
-        })),
-    queryCollections: async (collections: ExtensionDataCollection[]) =>
-        collections.map(collection => ({
+        }));
+    },
+    queryCollections: async (collections: ExtensionDataCollection[]) => {
+        recordHostCall(MANAGER, "queryCollections", collections);
+        return collections.map(collection => ({
             ...collection,
             documents: [
                 ...(store.get(collectionKey(extensionId, collection.collectionName, collection))?.values() ?? [])
             ].map(found => ({ ...found }))
-        }))
+        }));
+    }
 });
 
 const managerFor = (extensionId: string): IExtensionDataManager => {
@@ -134,6 +148,7 @@ export const MockExtensionDataManager: IExtensionDataManager = managerFor("");
 
 export const MockExtensionDataService: IExtensionDataService = {
     getExtensionDataManager(extensionId: string, _accessToken: string) {
+        recordHostCall("ExtensionDataService", "getExtensionDataManager", extensionId);
         return Promise.resolve(managerFor(extensionId));
     }
 };
