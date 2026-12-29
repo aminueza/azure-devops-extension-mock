@@ -34,7 +34,7 @@ import { TfvcRestClient } from "azure-devops-extension-api/Tfvc";
 import { WikiRestClient } from "azure-devops-extension-api/Wiki";
 import { WorkItemTrackingProcessDefinitionsRestClient } from "azure-devops-extension-api/WorkItemTrackingProcessDefinitions";
 import { WorkItemTrackingProcessRestClient } from "azure-devops-extension-api/WorkItemTrackingProcess";
-import { WorkItemTrackingRestClient } from "azure-devops-extension-api/WorkItemTracking";
+import { WorkItemTrackingRestClient, WorkItemTrackingServiceIds } from "azure-devops-extension-api/WorkItemTracking";
 import { WorkRestClient } from "azure-devops-extension-api/Work";
 
 import {
@@ -81,6 +81,7 @@ import { MockTfvcRestClient } from "./tfvc/Tfvc";
 import { MockWikiRestClient } from "./wiki/Wiki";
 import { MockWorkItemTrackingProcessDefinitionsRestClient } from "./workItemTrackingProcessDefinitions/WorkItemTrackingProcessDefinitions";
 import { MockWorkItemTrackingProcessRestClient } from "./workItemTrackingProcess/WorkItemTrackingProcess";
+import { MockWorkItemFormNavigationService, MockWorkItemFormService } from "./workItemTracking/FormServices";
 import { MockWorkItemTrackingRestClient } from "./workItemTracking/WorkItemTracking";
 
 import { registerMockClient, getRegisteredMockClient, mockClient, MockOverrides } from "./factory";
@@ -130,7 +131,9 @@ const serviceDictionary: { [key: string]: unknown } = {
     [CommonServiceIds.HostNavigationService]: MockHostNavigationService,
     [CommonServiceIds.HostPageLayoutService]: MockHostPageLayoutService,
     [CommonServiceIds.LocationService]: MockLocationService,
-    [CommonServiceIds.ProjectPageService]: MockProjectPageService
+    [CommonServiceIds.ProjectPageService]: MockProjectPageService,
+    [WorkItemTrackingServiceIds.WorkItemFormNavigationService]: MockWorkItemFormNavigationService,
+    [WorkItemTrackingServiceIds.WorkItemFormService]: MockWorkItemFormService
 };
 
 /**
@@ -170,6 +173,13 @@ export { mockClient, registerMockClient, getRegisteredMockClient, MockOverrides 
 export { stateful } from "./common/state";
 export { resetExtensionData } from "./common/extensionData";
 export type { ExtensionDocument } from "./common/extensionData";
+export {
+    MockWorkItemFormNavigationService,
+    MockWorkItemFormService,
+    getFormWorkItem,
+    resetWorkItemForm,
+    setFormWorkItem
+} from "./workItemTracking/FormServices";
 
 // Re-export mock clients for direct import.
 export {
