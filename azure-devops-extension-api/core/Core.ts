@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { forget, remember, stateful, stored } from "../common/state";
 import {
     CategorizedWebApiTeams,
     ConnectedServiceKind,
@@ -52,6 +53,16 @@ const page = <T>(list: T[], top?: number, skip?: number): T[] => {
 const selectProperties = (keys?: string[]): ProjectProperty[] =>
     keys === undefined ? projectProperties : projectProperties.filter(p => keys.includes(p.name));
 
+const isTeam =
+    (teamId: string) =>
+    (team: WebApiTeam): boolean =>
+        team.id === teamId || team.name === teamId;
+
+const isProject =
+    (projectId: string) =>
+    (project: TeamProject): boolean =>
+        project.id === projectId || project.name === projectId;
+
 export class MockCoreRestClient extends RestClientBase {
     public TYPE = CoreRestClient;
     constructor(options: IVssRestClientOptions) {
@@ -82,11 +93,12 @@ export class MockCoreRestClient extends RestClientBase {
         connectedServiceCreationData: WebApiConnectedServiceDetails,
         projectId: string
     ): Promise<WebApiConnectedService> {
-        return Promise.resolve({
+        const created = {
             ...makeConnectedService(),
             ...connectedServiceCreationData.connectedServiceMetaData,
             project: { ...makeProjectReference(), id: projectId }
-        });
+        };
+        return Promise.resolve(remember(connectedServices, created, existing => existing.id === created.id));
     }
 
     getConnectedServiceDetails(_projectId: string, name: string): Promise<WebApiConnectedServiceDetails> {
@@ -150,7 +162,7 @@ export class MockCoreRestClient extends RestClientBase {
     }
 
     getProject(projectId: string, _includeCapabilities?: boolean, _includeHistory?: boolean): Promise<TeamProject> {
-        const found = projects.find(p => p.id === projectId || p.name === projectId);
+        const found = projects.find(isProject(projectId));
         return Promise.resolve(found ?? { ...makeProject(), id: projectId });
     }
 
@@ -170,15 +182,25 @@ export class MockCoreRestClient extends RestClientBase {
         return Promise.resolve(list);
     }
 
-    queueCreateProject(_projectToCreate: TeamProject): Promise<OperationReference> {
+    queueCreateProject(projectToCreate: TeamProject): Promise<OperationReference> {
+        if (stateful.isEnabled()) {
+            const created = { ...makeProject(), ...projectToCreate };
+            remember(projects, created, existing => existing.id === created.id);
+        }
         return Promise.resolve(makeOperationReference());
     }
 
-    queueDeleteProject(_projectId: string): Promise<OperationReference> {
+    queueDeleteProject(projectId: string): Promise<OperationReference> {
+        forget(projects, isProject(projectId));
         return Promise.resolve(makeOperationReference());
     }
 
-    updateProject(_projectUpdate: TeamProject, _projectId: string): Promise<OperationReference> {
+    updateProject(projectUpdate: TeamProject, projectId: string): Promise<OperationReference> {
+        if (stateful.isEnabled()) {
+            const existing = projects.find(isProject(projectId));
+            const updated = { ...(existing ?? makeProject()), ...projectUpdate, id: existing?.id ?? projectId };
+            remember(projects, updated, candidate => candidate.id === updated.id);
+        }
         return Promise.resolve(makeOperationReference());
     }
 
@@ -195,10 +217,12 @@ export class MockCoreRestClient extends RestClientBase {
     }
 
     createOrUpdateProxy(proxy: Proxy): Promise<Proxy> {
-        return Promise.resolve({ ...makeProxy(), ...proxy });
+        const saved = { ...stored(proxies, existing => existing.url === proxy.url, makeProxy), ...proxy };
+        return Promise.resolve(remember(proxies, saved, existing => existing.url === saved.url));
     }
 
-    deleteProxy(_proxyUrl: string, _site?: string): Promise<void> {
+    deleteProxy(proxyUrl: string, site?: string): Promise<void> {
+        forget(proxies, existing => existing.url === proxyUrl && (site === undefined || existing.site === site));
         return Promise.resolve();
     }
 
@@ -211,15 +235,17 @@ export class MockCoreRestClient extends RestClientBase {
     }
 
     createTeam(team: WebApiTeam, projectId: string): Promise<WebApiTeam> {
-        return Promise.resolve({ ...makeTeam(), ...team, projectId });
+        const created = { ...makeTeam(), ...team, projectId };
+        return Promise.resolve(remember(teams, created, existing => existing.id === created.id));
     }
 
-    deleteTeam(_projectId: string, _teamId: string): Promise<void> {
+    deleteTeam(_projectId: string, teamId: string): Promise<void> {
+        forget(teams, isTeam(teamId));
         return Promise.resolve();
     }
 
     getTeam(projectId: string, teamId: string, _expandIdentity?: boolean): Promise<WebApiTeam> {
-        const found = teams.find(t => t.id === teamId || t.name === teamId);
+        const found = teams.find(isTeam(teamId));
         return Promise.resolve(found ?? { ...makeTeam(), id: teamId, projectId });
     }
 
@@ -234,6 +260,8 @@ export class MockCoreRestClient extends RestClientBase {
     }
 
     updateTeam(teamData: WebApiTeam, projectId: string, teamId: string): Promise<WebApiTeam> {
-        return Promise.resolve({ ...makeTeam(), ...teamData, projectId, id: teamId });
+        const existing = stateful.isEnabled() ? teams.find(isTeam(teamId)) : undefined;
+        const updated = { ...(existing ?? makeTeam()), ...teamData, projectId, id: existing?.id ?? teamId };
+        return Promise.resolve(remember(teams, updated, candidate => candidate.id === updated.id));
     }
 }
