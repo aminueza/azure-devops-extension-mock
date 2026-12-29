@@ -123,6 +123,20 @@ export const applyTheme = (themeData: { [varName: string]: string }) => {
     console.log(`Applying theme: ${JSON.stringify(themeData)}`);
 };
 
+export const getRegisteredObject = <T = unknown>(instanceId: string, contextData?: unknown): T => {
+    if (!Object.prototype.hasOwnProperty.call(instanceObjects, instanceId)) {
+        throw new Error(`No object is registered for instance id: ${instanceId}`);
+    }
+    const registered = instanceObjects[instanceId];
+    return (typeof registered === "function" ? registered(contextData) : registered) as T;
+};
+
+export const getRegisteredObjectIds = (): string[] => Object.keys(instanceObjects);
+
+export const resetRegisteredObjects = (): void => {
+    Object.keys(instanceObjects).forEach(instanceId => delete instanceObjects[instanceId]);
+};
+
 let nestedAppAuthEnabled = false;
 
 export const enableNestedAppAuth = (): Promise<void> => {
