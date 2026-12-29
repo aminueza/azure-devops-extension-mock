@@ -176,8 +176,15 @@ const random = (): number => {
     return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
 };
 
+const seedListeners: Array<() => void> = [];
+
+export const onSeed = (listener: () => void): void => {
+    seedListeners.push(listener);
+};
+
 export const seed = (value: number): void => {
     state = value >>> 0;
+    seedListeners.forEach(listener => listener());
 };
 
 seed(Math.floor(Math.random() * 4_294_967_296));

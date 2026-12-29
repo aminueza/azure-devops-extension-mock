@@ -150,6 +150,32 @@ for unknown ids.
 Re-exported from `azure-devops-extension-mock/sdk`, matching the real SDK's
 shape with randomly-generated fixture data.
 
+The mock generates the context one time, so two calls agree:
+`SDK.getUser().id === SDK.getUser().id`. `getWebContext()`,
+`getPageContext().webContext` and the project page service return the same
+project and team. `fake.seed` draws a new context.
+
+Set the values a test asserts on with `setContext`. It merges the parts you
+pass into the current context:
+
+```ts
+import { resetContext, setContext } from "azure-devops-extension-mock/sdk";
+
+beforeEach(() => {
+    setContext({
+        user: { id: "user-1", displayName: "Ada Lovelace" },
+        project: { id: "project-1", name: "Apollo" },
+        configuration: { witInputs: { RepositoryId: "repo-1" } }
+    });
+});
+afterEach(() => resetContext());
+```
+
+The parts are `user`, `host`, `extension`, `team`, `project`,
+`globalization`, `timeZonesConfiguration`, `configuration` and
+`contributionId`. Call `setContext` after `fake.seed`, because a new seed
+drops the values a test set.
+
 ### Deterministic fixtures
 
 Fixture data is random by default. Call `seed` to make a test run

@@ -17,6 +17,7 @@ import {
     IToast,
     TeamFoundationHostType
 } from "azure-devops-extension-api/Common";
+import { getContext } from "./context";
 import { fake } from "./fixtures";
 
 /**
@@ -25,10 +26,8 @@ import { fake } from "./fixtures";
  */
 export const MockProjectPageService: IProjectPageService = {
     getProject: async (): Promise<IProjectInfo> => {
-        return {
-            id: fake.string.uuid(),
-            name: fake.lorem.slug()
-        };
+        const { id, name } = getContext().project;
+        return { id, name };
     }
 };
 

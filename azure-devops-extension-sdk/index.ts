@@ -7,9 +7,13 @@ import type {
     ITeamContext,
     IPageContext
 } from "azure-devops-extension-sdk";
+import { getContext } from "../azure-devops-extension-api/common/context";
 import { fake } from "../azure-devops-extension-api/common/fixtures";
 import { instanceObjects } from "../azure-devops-extension-api/common/WorkItemNotificationListener";
 import { getService as getMockService } from "../azure-devops-extension-api";
+
+export { resetContext, setContext } from "../azure-devops-extension-api/common/context";
+export type { MockContext, MockContextOverrides } from "../azure-devops-extension-api/common/context";
 
 export const sdkVersion = 4.2;
 
@@ -51,114 +55,28 @@ export const notifyLoadFailed = (_: Error | string): Promise<void> => Promise.re
  * Mocking SDK.getConfiguration(), will return fix witInput parameters for all controls
  * except for 'RepositoryId' which can be overwritten within the unit test.
  */
-export const getConfiguration = (params?: { [key: string]: unknown }) => {
-    return params
-        ? params
-        : {
-              id: fake.string.uuid(),
-              version: fake.system.semver(),
-              name: fake.lorem.slug(),
-              publisherId: fake.lorem.slug(),
-              commitSha: fake.git.commitSha()
-          };
-};
+export const getConfiguration = (params?: { [key: string]: unknown }) => params ?? getContext().configuration;
 
-/**
- * Mocking SDK.getContributionId returns some Id
- */
 export function getContributionId() {
-    return fake.lorem.slug();
+    return getContext().contributionId;
 }
 
-/**
- * Mocking SDK.getUser() and provide fixed values
- */
-export const getUser = (): IUserContext => {
-    return {
-        descriptor: "aad." + Buffer.from(fake.word.noun()).toString("base64"),
-        id: fake.string.uuid(),
-        name: fake.internet.exampleEmail(),
-        displayName: fake.person.firstName() + " " + fake.person.lastName(),
-        imageUrl: fake.image.avatar()
-    };
+export const getUser = (): IUserContext => getContext().user;
+
+export const getHost = (): IHostContext => getContext().host;
+
+export const getExtensionContext = (): IExtensionContext => getContext().extension;
+
+export const getTeamContext = (): ITeamContext => getContext().team;
+
+export const getWebContext = (): { project: ContextIdentifier; team: ITeamContext } => {
+    const { project, team } = getContext();
+    return { project, team };
 };
 
-/**
- * Mocking SDK.getHost() and provide random values
- */
-export const getHost = (): IHostContext => {
-    return {
-        id: fake.lorem.slug(),
-        name: fake.lorem.slug(),
-        serviceVersion: fake.system.semver(),
-        isHosted: fake.datatype.boolean(),
-        type: fake.helpers.arrayElement([
-            HostType.Unknown,
-            HostType.Deployment,
-            HostType.Enterprise,
-            HostType.Organization
-        ])
-    };
-};
-
-/**
- * Mocking SDK.getExtensionContext() and provide random values
- * */
-export const getExtensionContext = (): IExtensionContext => {
-    return {
-        id: fake.lorem.slug(),
-        publisherId: fake.lorem.slug(),
-        extensionId: fake.lorem.slug(),
-        version: fake.system.semver()
-    };
-};
-
-/**
- * Gets information about the team that the page is targeting
- */
-export const getTeamContext = (): ITeamContext => {
-    return {
-        id: fake.string.uuid(),
-        name: fake.lorem.slug()
-    };
-};
-
-/**
- * Get the context about the host page
- */
 export const getPageContext = (): IPageContext => {
-    return {
-        webContext: getWebContext(),
-        timeZonesConfiguration: {
-            daylightSavingsAdjustments: [
-                {
-                    offset: fake.number.int(),
-                    start: fake.date.recent()
-                }
-            ]
-        },
-        globalization: {
-            culture: fake.lorem.slug(),
-            explicitTheme: fake.lorem.slug(),
-            theme: fake.lorem.slug(),
-            timeZoneId: fake.lorem.slug(),
-            timezoneOffset: fake.number.int(),
-            typeAheadDisabled: fake.datatype.boolean()
-        }
-    };
-};
-
-/**
- * Get the context about the host page
- * */
-export const getWebContext = () => {
-    return {
-        project: {
-            id: fake.string.uuid(),
-            name: fake.lorem.slug()
-        } as ContextIdentifier,
-        team: getTeamContext()
-    };
+    const { globalization, timeZonesConfiguration } = getContext();
+    return { webContext: getWebContext(), timeZonesConfiguration, globalization };
 };
 
 /**
