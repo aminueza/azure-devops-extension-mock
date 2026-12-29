@@ -145,6 +145,30 @@ Mocks for `CommonServiceIds.*` services: extension data, host navigation,
 page layout, location, global messages, project page. Register your own
 for unknown ids.
 
+The extension data service keeps what a test stores, in memory:
+
+```ts
+const dataService = await SDK.getService<IExtensionDataService>(CommonServiceIds.ExtensionDataService);
+const manager = await dataService.getExtensionDataManager(SDK.getExtensionContext().id, await SDK.getAccessToken());
+
+await manager.setValue("theme", "dark");
+await manager.getValue("theme"); // "dark"
+const created = await manager.createDocument("notes", { text: "first" });
+await manager.getDocuments("notes"); // [{ id: "…", __etag: 1, text: "first" }]
+```
+
+- The data is separated by extension id, `scopeType`, `scopeValue` and
+  collection. It does not need the stateful mode.
+- `getValue` of an unknown key returns `documentOptions.defaultValue`.
+- `createDocument`, `setDocument` and `updateDocument` return the stored
+  document with an `id` and an `__etag`. A write with an `__etag` that is not
+  the stored one and not `-1` rejects.
+- `getDocument` of an unknown id rejects with an error whose `status` is
+  `404`, as the service does. So does `updateDocument`. `createDocument` of an
+  existing id rejects with `status` `400`.
+- `stateful.reset()`, `stateful.disable()` and `resetExtensionData()` empty
+  the store.
+
 ### `getPageContext`, `getUser`, `getHost`, …
 
 Re-exported from `azure-devops-extension-mock/sdk`, matching the real SDK's
