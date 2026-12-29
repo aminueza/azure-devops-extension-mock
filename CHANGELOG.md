@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AlertRestClient.createAlertExploitability` follows 5.282: the request carries one `assessment`, and the result is the exploitability history of the alert on that Git ref, with the new assessment first.
 - The seeded `PipelineGeneralSettings` carries `allowProjectsToEnablePipelineFailureAnalysis`, `projectPipelineFailureAnalysisEnabled` and `restrictEolNodeVersions`, all `false`. 5.282 made the three fields required.
 - `SDK.init` resolves for every value of `loaded`, and also without options, as the real SDK does. It rejected unless `loaded` was `true`. A test that expects the rejection must change.
+- The SDK mock generates the context one time. `getUser`, `getHost`, `getExtensionContext`, `getTeamContext`, `getWebContext`, `getPageContext`, `getConfiguration` and `getContributionId` return the same values until `resetContext()` or a new `fake.seed`; each call used to draw new random values. `getProject()` of the project page service returns the project of `getWebContext()`. The new `setContext` and `resetContext`, exported from `azure-devops-extension-mock/sdk`, let a test set parts of the context. A test that expects two calls to differ must change.
 - `SDK.init`, `SDK.ready` and `SDK.notifyLoadFailed` resolve at once. Each one waited for a timer of 1000 ms, so a test needed fake timers or waited one second for each call.
 
 ### Removed
