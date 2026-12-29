@@ -1,6 +1,7 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
 import { fake } from "../common/fixtures";
+import { forget, remember, stateful, stored } from "../common/state";
 import {
     DashboardRestClient,
     Dashboard,
@@ -21,6 +22,26 @@ import {
     widgetTypes
 } from "./Data";
 
+const owned = (dashboard: Dashboard): Dashboard =>
+    stateful.isEnabled() ? { ...dashboard, widgets: [...dashboard.widgets] } : dashboard;
+
+const readableWidgets = (dashboardId: string): Widget[] =>
+    stateful.isEnabled() ? (dashboards.find(d => d.id === dashboardId)?.widgets ?? []) : widgets;
+
+const writableWidgets = (dashboardId: string): Widget[] => {
+    const known = dashboards.find(d => d.id === dashboardId);
+    return (known ?? remember(dashboards, { ...makeDashboard(), id: dashboardId, widgets: [] })).widgets;
+};
+
+const writeWidget = (widget: Widget, dashboardId: string, widgetId: string): Widget => {
+    if (!stateful.isEnabled()) {
+        return { ...makeWidget(), ...widget, id: widgetId };
+    }
+    const list = writableWidgets(dashboardId);
+    const same = (existing: Widget): boolean => existing.id === widgetId;
+    return remember(list, { ...stored(list, same, makeWidget), ...widget, id: widgetId }, same);
+};
+
 export class MockDashboardRestClient extends RestClientBase {
     public TYPE = DashboardRestClient;
     constructor(options: IVssRestClientOptions) {
@@ -28,10 +49,12 @@ export class MockDashboardRestClient extends RestClientBase {
     }
 
     createDashboard(dashboard: Dashboard, _teamContext: TeamContext): Promise<Dashboard> {
-        return Promise.resolve({ ...makeDashboard(), ...dashboard });
+        const created = owned({ ...makeDashboard(), ...dashboard });
+        return Promise.resolve(remember(dashboards, created, existing => existing.id === created.id));
     }
 
-    deleteDashboard(_teamContext: TeamContext, _dashboardId: string): Promise<void> {
+    deleteDashboard(_teamContext: TeamContext, dashboardId: string): Promise<void> {
+        forget(dashboards, existing => existing.id === dashboardId);
         return Promise.resolve();
     }
 
@@ -45,33 +68,52 @@ export class MockDashboardRestClient extends RestClientBase {
     }
 
     replaceDashboard(dashboard: Dashboard, _teamContext: TeamContext, dashboardId: string): Promise<Dashboard> {
-        return Promise.resolve({ ...makeDashboard(), ...dashboard, id: dashboardId });
+        const same = (existing: Dashboard): boolean => existing.id === dashboardId;
+        const replaced = owned({ ...stored(dashboards, same, makeDashboard), ...dashboard, id: dashboardId });
+        return Promise.resolve(remember(dashboards, replaced, same));
     }
 
     replaceDashboards(group: DashboardGroup, _teamContext: TeamContext): Promise<DashboardGroup> {
-        return Promise.resolve({ ...dashboardGroup, ...group });
+        if (!stateful.isEnabled()) {
+            return Promise.resolve({ ...dashboardGroup, ...group });
+        }
+        const dashboardEntries = group.dashboardEntries.map(entry => {
+            const same = (existing: Dashboard): boolean => existing.id === entry.id;
+            const known = dashboards.find(same);
+            const kept = known
+                ? { ...known, name: entry.name, position: entry.position }
+                : owned({ ...makeDashboard(), ...entry });
+            return remember(dashboards, kept, same);
+        });
+        forget(dashboards, existing => !dashboardEntries.includes(existing));
+        return Promise.resolve({ ...dashboardGroup, ...group, dashboardEntries });
     }
 
-    createWidget(widget: Widget, _teamContext: TeamContext, _dashboardId: string): Promise<Widget> {
-        return Promise.resolve({ ...makeWidget(), ...widget });
+    createWidget(widget: Widget, _teamContext: TeamContext, dashboardId: string): Promise<Widget> {
+        const created = { ...makeWidget(), ...widget };
+        if (stateful.isEnabled()) {
+            remember(writableWidgets(dashboardId), created, existing => existing.id === created.id);
+        }
+        return Promise.resolve(created);
     }
 
-    deleteWidget(_teamContext: TeamContext, dashboardId: string, _widgetId: string): Promise<Dashboard> {
+    deleteWidget(_teamContext: TeamContext, dashboardId: string, widgetId: string): Promise<Dashboard> {
         const found = dashboards.find(d => d.id === dashboardId);
+        forget(found?.widgets ?? [], existing => existing.id === widgetId);
         return Promise.resolve(found ?? { ...makeDashboard(), id: dashboardId });
     }
 
-    getWidget(_teamContext: TeamContext, _dashboardId: string, widgetId: string): Promise<Widget> {
-        const found = widgets.find(w => w.id === widgetId);
+    getWidget(_teamContext: TeamContext, dashboardId: string, widgetId: string): Promise<Widget> {
+        const found = readableWidgets(dashboardId).find(w => w.id === widgetId);
         return Promise.resolve(found ?? { ...makeWidget(), id: widgetId });
     }
 
-    replaceWidget(widget: Widget, _teamContext: TeamContext, _dashboardId: string, widgetId: string): Promise<Widget> {
-        return Promise.resolve({ ...makeWidget(), ...widget, id: widgetId });
+    replaceWidget(widget: Widget, _teamContext: TeamContext, dashboardId: string, widgetId: string): Promise<Widget> {
+        return Promise.resolve(writeWidget(widget, dashboardId, widgetId));
     }
 
-    updateWidget(widget: Widget, _teamContext: TeamContext, _dashboardId: string, widgetId: string): Promise<Widget> {
-        return Promise.resolve({ ...makeWidget(), ...widget, id: widgetId });
+    updateWidget(widget: Widget, _teamContext: TeamContext, dashboardId: string, widgetId: string): Promise<Widget> {
+        return Promise.resolve(writeWidget(widget, dashboardId, widgetId));
     }
 
     getWidgetMetadata(contributionId: string, _project?: string): Promise<WidgetMetadataResponse> {
