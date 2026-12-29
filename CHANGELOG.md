@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
 - `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+- The stateful mode covers policy configurations in `PolicyRestClient`. A configuration created with `createPolicyConfiguration` is returned by `getPolicyConfiguration` and `getPolicyConfigurations`, and one created without an id gets an id that no seeded configuration uses. `updatePolicyConfiguration` starts from the stored configuration, sets `revision` to the stored revision plus one, and records the result, so `getPolicyConfigurationRevision` and `getPolicyConfigurationRevisions` return it. `deletePolicyConfiguration` removes the configuration and its revisions. Policy evaluations keep the configuration they were seeded with. With the mode off, the methods behave as before.
 
 ### Changed
 
