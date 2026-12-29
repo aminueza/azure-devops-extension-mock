@@ -238,8 +238,9 @@ it("reads back a work item it created", async () => {
 
 - `stateful.enable()` turns it on, `stateful.reset()` restores the seeded
   data, and `stateful.disable()` restores it and turns the mode off.
-- The mode covers `GitRestClient`, `WorkItemTrackingRestClient` and
-  `BuildRestClient`. The other clients stay stateless.
+- The mode covers `GitRestClient`, `WorkItemTrackingRestClient`,
+  `BuildRestClient` and `TaskAgentRestClient` (variable groups). The other
+  clients stay stateless.
 - An update starts from the stored entry, so fields you do not pass keep
   their value. An object you create without an id gets one that no seeded
   entry uses.
@@ -248,7 +249,9 @@ it("reads back a work item it created", async () => {
   labels and statuses are shared by all pull requests. In WorkItemTracking,
   revisions and updates are not recorded and `getRootNodes` does not show
   created nodes. In Build, tags and artifacts are shared by all builds, and
-  settings and property bags stay stateless.
+  settings and property bags stay stateless. In TaskAgent, only variable
+  groups follow the writes: pools, queues, agents, environments, secure
+  files, task groups and deployment groups stay stateless.
 
 ## Using with jest
 

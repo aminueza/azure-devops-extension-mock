@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { forget, remember, stored } from "../common/state";
 import {
     TaskAgentRestClient,
     TaskAgent,
@@ -306,18 +307,21 @@ export class MockTaskAgentRestClient extends RestClientBase {
     }
 
     addVariableGroup(group: VariableGroupParameters): Promise<VariableGroup> {
-        return Promise.resolve({ ...makeVariableGroup(), ...group });
+        const created = { ...makeVariableGroup(), ...group };
+        return Promise.resolve(remember(variableGroups, created, existing => existing.id === created.id));
     }
 
     updateVariableGroup(group: VariableGroupParameters, groupId: number): Promise<VariableGroup> {
-        return Promise.resolve({
-            ...makeVariableGroup(),
+        const updated = {
+            ...stored(variableGroups, existing => existing.id === groupId, makeVariableGroup),
             ...group,
             id: groupId
-        });
+        };
+        return Promise.resolve(remember(variableGroups, updated, existing => existing.id === groupId));
     }
 
-    deleteVariableGroup(_groupId: number, _projectIds: string[]): Promise<void> {
+    deleteVariableGroup(groupId: number, _projectIds: string[]): Promise<void> {
+        forget(variableGroups, existing => existing.id === groupId);
         return Promise.resolve();
     }
 
@@ -1340,9 +1344,24 @@ export class MockTaskAgentRestClient extends RestClientBase {
     }
 
     shareVariableGroup(
-        _variableGroupProjectReferences: VariableGroupProjectReference[],
-        _variableGroupId: number
+        variableGroupProjectReferences: VariableGroupProjectReference[],
+        variableGroupId: number
     ): Promise<void> {
+        const group = variableGroups.find(existing => existing.id === variableGroupId);
+        if (group) {
+            const sharedWith = variableGroupProjectReferences.map(reference => reference.projectReference.id);
+            const references = [
+                ...group.variableGroupProjectReferences.filter(
+                    reference => !sharedWith.includes(reference.projectReference.id)
+                ),
+                ...variableGroupProjectReferences
+            ];
+            remember(
+                variableGroups,
+                { ...group, variableGroupProjectReferences: references, isShared: references.length > 1 },
+                existing => existing.id === variableGroupId
+            );
+        }
         return Promise.resolve();
     }
 
