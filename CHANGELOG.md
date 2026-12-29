@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
 - `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+- The stateful mode covers release definitions and releases of `ReleaseRestClient`. `getReleaseDefinition` and `getReleaseDefinitions` return a definition that `createReleaseDefinition` or `updateReleaseDefinition` wrote, and `deleteReleaseDefinition` removes it until `undeleteReleaseDefinition` brings it back. `getRelease`, `getReleases` and `getReleaseDefinitionSummary` return a release that `createRelease`, `updateRelease` or `updateReleaseResource` wrote, and `deleteRelease` removes it until `undeleteRelease` brings it back. The other Release reads stay stateless. With the mode off nothing changes.
 
 ### Changed
 

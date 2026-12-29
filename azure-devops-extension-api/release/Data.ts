@@ -421,6 +421,8 @@ export const deployments = Array.from({ length: 5 }, makeDeployment);
 export const approvals = Array.from({ length: 3 }, makeApproval);
 
 export const releaseDefinitionsPage = makePagedList(releaseDefinitions);
+export const deletedReleaseDefinitions: ReleaseDefinition[] = [];
+export const deletedReleases: Release[] = [];
 export const deploymentsPage = makePagedList(deployments);
 export const approvalsPage = makePagedList(approvals);
 

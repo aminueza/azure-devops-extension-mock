@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { forget, remember, stateful, stored } from "../common/state";
 import {
     ReleaseRestClient,
     Release,
@@ -54,6 +55,8 @@ import {
     autoTriggerIssues,
     definitionEnvironmentReferences,
     definitionTags,
+    deletedReleaseDefinitions,
+    deletedReleases,
     deployments,
     deploymentsPage,
     environmentTemplates,
@@ -95,6 +98,14 @@ import {
     taskAttachments
 } from "./Data";
 
+const move = <T>(from: T[], to: T[], same: (existing: T) => boolean, change: (found: T) => T): void => {
+    const found = from.find(same);
+    if (found !== undefined) {
+        remember(to, change(found), same);
+        forget(from, same);
+    }
+};
+
 export class MockReleaseRestClient extends RestClientBase {
     public TYPE = ReleaseRestClient;
     constructor(options: IVssRestClientOptions) {
@@ -102,7 +113,7 @@ export class MockReleaseRestClient extends RestClientBase {
     }
 
     getReleaseDefinitions(_project: string): Promise<PagedList<ReleaseDefinition>> {
-        return Promise.resolve(releaseDefinitionsPage);
+        return Promise.resolve(stateful.isEnabled() ? makePagedList(releaseDefinitions) : releaseDefinitionsPage);
     }
 
     getReleaseDefinition(_project: string, definitionId: number): Promise<ReleaseDefinition> {
@@ -111,14 +122,27 @@ export class MockReleaseRestClient extends RestClientBase {
     }
 
     createReleaseDefinition(releaseDefinition: ReleaseDefinition, _project: string): Promise<ReleaseDefinition> {
-        return Promise.resolve({ ...makeReleaseDefinition(), ...releaseDefinition });
+        const created = { ...makeReleaseDefinition(), ...releaseDefinition };
+        forget(deletedReleaseDefinitions, existing => existing.id === created.id);
+        return Promise.resolve(remember(releaseDefinitions, created, existing => existing.id === created.id));
     }
 
     updateReleaseDefinition(releaseDefinition: ReleaseDefinition, _project: string): Promise<ReleaseDefinition> {
-        return Promise.resolve({ ...makeReleaseDefinition(), ...releaseDefinition });
+        const updated = {
+            ...stored(releaseDefinitions, existing => existing.id === releaseDefinition.id, makeReleaseDefinition),
+            ...releaseDefinition
+        };
+        forget(deletedReleaseDefinitions, existing => existing.id === updated.id);
+        return Promise.resolve(remember(releaseDefinitions, updated, existing => existing.id === updated.id));
     }
 
-    deleteReleaseDefinition(_project: string, _definitionId: number): Promise<void> {
+    deleteReleaseDefinition(_project: string, definitionId: number): Promise<void> {
+        move(
+            releaseDefinitions,
+            deletedReleaseDefinitions,
+            existing => existing.id === definitionId,
+            found => ({ ...found, isDeleted: true })
+        );
         return Promise.resolve();
     }
 
@@ -133,18 +157,25 @@ export class MockReleaseRestClient extends RestClientBase {
 
     createRelease(releaseStartMetadata: ReleaseStartMetadata, _project: string): Promise<Release> {
         const release = makeRelease();
-        return Promise.resolve({
+        const created = {
             ...release,
             description: releaseStartMetadata.description ?? release.description,
             releaseDefinition: {
                 ...release.releaseDefinition,
                 id: releaseStartMetadata.definitionId ?? release.releaseDefinition.id
             }
-        });
+        };
+        return Promise.resolve(remember(releases, created));
     }
 
     updateRelease(release: Release, _project: string, releaseId: number): Promise<Release> {
-        return Promise.resolve({ ...makeRelease(), ...release, id: releaseId });
+        const updated = {
+            ...stored(releases, existing => existing.id === releaseId, makeRelease),
+            ...release,
+            id: releaseId
+        };
+        forget(deletedReleases, existing => existing.id === releaseId);
+        return Promise.resolve(remember(releases, updated, existing => existing.id === releaseId));
     }
 
     getReleaseEnvironment(_project: string, _releaseId: number, environmentId: number): Promise<ReleaseEnvironment> {
@@ -652,19 +683,37 @@ export class MockReleaseRestClient extends RestClientBase {
         definitionId: number
     ): Promise<ReleaseDefinition> {
         const found = releaseDefinitions.find(definition => definition.id === definitionId);
-        return Promise.resolve({
-            ...(found ?? makeReleaseDefinition()),
+        const restored = {
+            ...stored(
+                deletedReleaseDefinitions,
+                existing => existing.id === definitionId,
+                () => found ?? makeReleaseDefinition()
+            ),
             id: definitionId,
             comment: releaseDefinitionUndeleteParameter.comment,
             isDeleted: false
-        });
+        };
+        forget(deletedReleaseDefinitions, existing => existing.id === definitionId);
+        return Promise.resolve(remember(releaseDefinitions, restored, existing => existing.id === definitionId));
     }
 
-    deleteRelease(_project: string, _releaseId: number, _comment?: string): Promise<void> {
+    deleteRelease(_project: string, releaseId: number, _comment?: string): Promise<void> {
+        move(
+            releases,
+            deletedReleases,
+            existing => existing.id === releaseId,
+            found => found
+        );
         return Promise.resolve();
     }
 
-    undeleteRelease(_project: string, _releaseId: number, _comment: string): Promise<void> {
+    undeleteRelease(_project: string, releaseId: number, _comment: string): Promise<void> {
+        move(
+            deletedReleases,
+            releases,
+            existing => existing.id === releaseId,
+            found => found
+        );
         return Promise.resolve();
     }
 
@@ -674,14 +723,16 @@ export class MockReleaseRestClient extends RestClientBase {
         releaseId: number
     ): Promise<Release> {
         const found = releases.find(release => release.id === releaseId);
-        return Promise.resolve({
+        const updated = {
             ...(found ?? makeRelease()),
             id: releaseId,
             comment: releaseUpdateMetadata.comment,
             keepForever: releaseUpdateMetadata.keepForever,
             name: releaseUpdateMetadata.name,
             status: releaseUpdateMetadata.status
-        });
+        };
+        forget(deletedReleases, existing => existing.id === releaseId);
+        return Promise.resolve(remember(releases, updated, existing => existing.id === releaseId));
     }
 
     getSummaryMailSections(_project: string, _releaseId: number): Promise<SummaryMailSection[]> {
