@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
 - `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+- Mocks for the work item form services, so `getService` no longer throws for them. `MockWorkItemFormService`, registered for `WorkItemTrackingServiceIds.WorkItemFormService`, holds one work item from the WorkItemTracking fixtures: the field reads return it, `setFieldValue` and `setFieldValues` change it, `isDirty` and `getDirtyFields` report the change, and `save`, `reset` and `refresh` clear the dirty state. `MockWorkItemFormNavigationService`, registered for `WorkItemTrackingServiceIds.WorkItemFormNavigationService`, has `openWorkItem` and `openNewWorkItem`, and the opened work item becomes the work item of the form. `setFormWorkItem`, `getFormWorkItem` and `resetWorkItemForm` let a test set, read and reset that work item. The readme section on `getService` lists the two services.
 
 ### Changed
 

@@ -169,6 +169,32 @@ await manager.getDocuments("notes"); // [{ id: "…", __etag: 1, text: "first" }
 - `stateful.reset()`, `stateful.disable()` and `resetExtensionData()` empty
   the store.
 
+The work item form services are mocked too:
+
+- `WorkItemTrackingServiceIds.WorkItemFormService` holds one work item, the
+  first of the WorkItemTracking fixtures. `getFieldValue`, `getFieldValues`
+  and `getFields` read it. `setFieldValue` and `setFieldValues` change it,
+  and `isDirty` and `getDirtyFields` report the change. `save`, `reset` and
+  `refresh` clear the dirty state. `setError` makes the form invalid, and
+  `save` then rejects.
+- `WorkItemTrackingServiceIds.WorkItemFormNavigationService` has
+  `openWorkItem` and `openNewWorkItem`. The opened work item becomes the
+  work item of the form.
+
+```ts
+import { resetWorkItemForm, setFormWorkItem } from "azure-devops-extension-mock";
+
+afterEach(() => resetWorkItemForm());
+
+it("reads the title of the open work item", async () => {
+    setFormWorkItem({ ...workItem, fields: { "System.Title": "Fix login" } });
+    const form = await SDK.getService<IWorkItemFormService>(WorkItemTrackingServiceIds.WorkItemFormService);
+    await expect(form.getFieldValue("System.Title")).resolves.toBe("Fix login");
+});
+```
+
+`getFormWorkItem()` returns a copy of the work item the form holds.
+
 ### `getPageContext`, `getUser`, `getHost`, …
 
 Re-exported from `azure-devops-extension-mock/sdk`, matching the real SDK's

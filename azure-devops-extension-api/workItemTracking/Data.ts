@@ -47,8 +47,8 @@ import {
     WorkItemStateColor
 } from "azure-devops-extension-api/WorkItemTracking";
 
-const states = ["New", "Active", "Resolved", "Closed", "Removed"];
-const types = ["Bug", "Task", "User Story", "Feature", "Epic"];
+export const states = ["New", "Active", "Resolved", "Closed", "Removed"];
+export const types = ["Bug", "Task", "User Story", "Feature", "Epic"];
 
 export const makeWorkItemReference = (): WorkItemReference => ({
     id: fake.number.id(),
