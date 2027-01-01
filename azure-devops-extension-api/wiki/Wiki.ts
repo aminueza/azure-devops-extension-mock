@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { forget, remember } from "../common/state";
 import {
     WikiRestClient,
     WikiV2,
@@ -40,8 +41,12 @@ import {
     wikis
 } from "./Data";
 
-const findWiki = (identifier: string): WikiV2 =>
-    wikis.find(w => w.id === identifier || w.name === identifier) ?? { ...makeWiki(), id: identifier };
+const isWiki =
+    (identifier: string) =>
+    (wiki: WikiV2): boolean =>
+        wiki.id === identifier || wiki.name === identifier;
+
+const findWiki = (identifier: string): WikiV2 => wikis.find(isWiki(identifier)) ?? { ...makeWiki(), id: identifier };
 
 const findPage = (path?: string): WikiPage => {
     const target = path ?? "/Home";
@@ -115,10 +120,12 @@ export class MockWikiRestClient extends RestClientBase {
         _wikiIdentifier: string,
         _pageId: number
     ): Promise<Comment> {
-        return Promise.resolve({ ...makeComment(), ...request });
+        const created = { ...makeComment(), ...request };
+        return Promise.resolve(remember(comments, created, existing => existing.id === created.id));
     }
 
-    deleteComment(_project: string, _wikiIdentifier: string, _pageId: number, _id: number): Promise<void> {
+    deleteComment(_project: string, _wikiIdentifier: string, _pageId: number, id: number): Promise<void> {
+        forget(comments, existing => existing.id === id);
         return Promise.resolve();
     }
 
@@ -154,7 +161,8 @@ export class MockWikiRestClient extends RestClientBase {
         _pageId: number,
         id: number
     ): Promise<Comment> {
-        return Promise.resolve({ ...findComment(id), ...comment, id });
+        const updated = { ...findComment(id), ...comment, id };
+        return Promise.resolve(remember(comments, updated, existing => existing.id === id));
     }
 
     getPageText(
@@ -240,11 +248,16 @@ export class MockWikiRestClient extends RestClientBase {
     }
 
     createWiki(wikiCreateParams: WikiCreateParametersV2, _project?: string): Promise<WikiV2> {
-        return Promise.resolve({ ...makeWiki(), ...wikiCreateParams });
+        const created = { ...makeWiki(), ...wikiCreateParams };
+        return Promise.resolve(
+            remember(wikis, created, existing => existing.id === created.id || existing.name === created.name)
+        );
     }
 
     deleteWiki(wikiIdentifier: string, _project?: string): Promise<WikiV2> {
-        return Promise.resolve(findWiki(wikiIdentifier));
+        const deleted = findWiki(wikiIdentifier);
+        forget(wikis, isWiki(wikiIdentifier));
+        return Promise.resolve(deleted);
     }
 
     getAllWikis(_project?: string): Promise<WikiV2[]> {
@@ -256,6 +269,7 @@ export class MockWikiRestClient extends RestClientBase {
     }
 
     updateWiki(updateParameters: WikiUpdateParameters, wikiIdentifier: string, _project?: string): Promise<WikiV2> {
-        return Promise.resolve({ ...findWiki(wikiIdentifier), ...updateParameters });
+        const updated = { ...findWiki(wikiIdentifier), ...updateParameters };
+        return Promise.resolve(remember(wikis, updated, existing => existing.id === updated.id));
     }
 }
