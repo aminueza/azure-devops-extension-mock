@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
 - `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+- The stateful mode covers `DashboardRestClient`. A dashboard written with `createDashboard`, `replaceDashboard` or `replaceDashboards` is returned by `getDashboard` and `getDashboardsByProject`, and `deleteDashboard` removes it. A widget written with `createWidget`, `replaceWidget` or `updateWidget` is stored on its dashboard, and `getWidget` and `getDashboard` return it for that dashboard only. `deleteWidget` removes it. With the mode off, the client behaves as before.
 
 ### Changed
 
