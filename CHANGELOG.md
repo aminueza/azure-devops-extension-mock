@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
 - `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+- The stateful mode covers the variable groups of `TaskAgentRestClient`. After `stateful.enable()`, `getVariableGroup`, `getVariableGroups` and `getVariableGroupsById` return a group that `addVariableGroup` created. `updateVariableGroup` starts from the stored group. `deleteVariableGroup` removes the group. `shareVariableGroup` records the project references on a stored group and sets `isShared` when the group has more than one reference. The other resources of the client stay stateless. With the mode off, nothing changes.
 
 ### Changed
 
