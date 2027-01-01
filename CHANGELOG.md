@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
 - `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+- `getRegisteredObject`, `getRegisteredObjectIds` and `resetRegisteredObjects`, exported from `azure-devops-extension-mock/sdk`. A test gets back the object an extension passed to `SDK.register` and calls it as the host does. For a registered factory function, `getRegisteredObject` returns the result of the factory. An id with no registered object throws. The readme has a widget example.
 
 ### Changed
 

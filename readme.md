@@ -317,6 +317,35 @@ The SDK needs no such step: `moduleNameMapper` already points
 and `SDK.getService()` work as they are.
 [`examples/consumer`](./examples/consumer) has the full working test.
 
+A contribution that the host calls (a dashboard widget, a work item form
+listener, a menu action) passes an object to `SDK.register`. Get the object
+back with `getRegisteredObject` and call it as the host does:
+
+```ts
+import * as SDK from "azure-devops-extension-sdk";
+import { IConfigurableWidget, WidgetStatusType } from "azure-devops-extension-api/Dashboard";
+import { getRegisteredObject, resetRegisteredObjects } from "azure-devops-extension-mock/sdk";
+import "../src/widget";
+
+afterEach(() => resetRegisteredObjects());
+
+it("loads the widget", async () => {
+    await SDK.ready();
+    const widget = getRegisteredObject<IConfigurableWidget>("my-widget");
+    const status = await widget.load({
+        name: "Open bugs",
+        size: { columnSpan: 1, rowSpan: 1 },
+        customSettings: { data: "{}", version: { major: 1, minor: 0, patch: 0 } }
+    });
+    expect(status.statusType).toBe(WidgetStatusType.Success);
+});
+```
+
+When the extension registered a factory function, `getRegisteredObject`
+returns the result of the factory; an optional second argument is the
+context data the factory receives. `getRegisteredObjectIds()` lists the
+registered ids, and an unknown id throws.
+
 By default the mocks keep no state between calls: an object you create with
 one method is not returned by a later `get` or `list`. For flows that depend
 on that, use overrides or turn on the [stateful mode](#stateful-mode).
