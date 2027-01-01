@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hand-written mocks for the methods `azure-devops-extension-api` 5.282 adds to `AlertRestClient`: `getAlertExploitability`, `getAlertAssessments`, `getAlertAssessment`, `submitAssessmentDecisions`, `uploadEvidence` and `downloadEvidence`. The assessment types are declared inline, so the package still loads against 5.273.
 - `AlertRestClient.getDraftAlerts` filters by the `ref` and `alertIds` arguments that 5.282 adds.
+- The stateful mode covers `CoreRestClient`. After `stateful.enable()`, `getTeam`, `getTeams`, `getAllTeams` and `getProjectTeamsByCategory` return a team that `createTeam` or `updateTeam` wrote, and `deleteTeam` removes it. `updateTeam` starts from the stored team and keeps its id when the team is addressed by name. The same applies to projects (`queueCreateProject`, `updateProject`, `queueDeleteProject`), proxies (`createOrUpdateProxy`, `deleteProxy`) and connected services (`createConnectedService`). Project properties, the project history and the identity MRU stay stateless.
 
 ### Changed
 
