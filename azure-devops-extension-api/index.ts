@@ -170,6 +170,8 @@ export { mockClient, registerMockClient, getRegisteredMockClient, MockOverrides 
 export { stateful } from "./common/state";
 export { resetExtensionData } from "./common/extensionData";
 export type { ExtensionDocument } from "./common/extensionData";
+export { hostCalls } from "./common/hostCalls";
+export type { HostCall } from "./common/hostCalls";
 
 // Re-export mock clients for direct import.
 export {

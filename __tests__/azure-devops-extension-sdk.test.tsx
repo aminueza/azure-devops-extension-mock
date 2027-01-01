@@ -16,6 +16,7 @@ import {
     getTeamContext,
     sdkVersion,
     getUser,
+    hostCalls,
     init,
     notifyLoadFailed,
     notifyLoadSucceeded,
@@ -33,6 +34,7 @@ describe("Mock Functions Tests", () => {
     beforeEach(() => {
         Object.keys(instanceObjects).forEach(key => delete instanceObjects[key]);
         jest.clearAllMocks();
+        hostCalls.reset();
     });
 
     it("resolves init without options", async () => {
@@ -195,7 +197,11 @@ describe("Mock Functions Tests", () => {
 
         register(instanceId, instance);
 
-        expect(console.log).toHaveBeenCalledWith(`Registering instance: ${instanceId}`);
+        expect(hostCalls.last("register")).toEqual({
+            service: "SDK",
+            method: "register",
+            args: [instanceId, instance]
+        });
     });
 
     it("should unregister an instance", () => {
@@ -204,7 +210,7 @@ describe("Mock Functions Tests", () => {
 
         unregister(instanceId);
 
-        expect(console.log).toHaveBeenCalledWith(`Unregistering instance: ${instanceId}`);
+        expect(hostCalls.last("unregister")?.args).toEqual([instanceId]);
     });
 
     it("should get an app token", async () => {
@@ -229,7 +235,7 @@ describe("Mock Functions Tests", () => {
 
         resize(width, height);
 
-        expect(console.log).toHaveBeenCalledWith(`Resizing to ${width}x${height}`);
+        expect(hostCalls.last("resize")?.args).toEqual([width, height]);
     });
 
     it("should apply a theme", () => {
@@ -237,7 +243,7 @@ describe("Mock Functions Tests", () => {
 
         applyTheme(themeData);
 
-        expect(console.log).toHaveBeenCalledWith(`Applying theme: ${JSON.stringify(themeData)}`);
+        expect(hostCalls.last("applyTheme")?.args).toEqual([themeData]);
     });
 
     it("should expose the sdk version", () => {
@@ -257,10 +263,11 @@ describe("Mock Functions Tests", () => {
 
         await expect(enableNestedAppAuth()).resolves.toBeUndefined();
         expect(isNestedAppAuthEnabled()).toBe(true);
-        expect(console.log).toHaveBeenCalledWith("Enabling nested app auth");
+        expect(hostCalls.of("enableNestedAppAuth", "SDK")).toHaveLength(1);
 
         disableNestedAppAuth();
         expect(isNestedAppAuthEnabled()).toBe(false);
-        expect(console.log).toHaveBeenCalledWith("Disabling nested app auth");
+        expect(hostCalls.of("disableNestedAppAuth", "SDK")).toHaveLength(1);
+        expect(console.log).not.toHaveBeenCalled();
     });
 });

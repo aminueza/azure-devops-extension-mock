@@ -169,6 +169,35 @@ await manager.getDocuments("notes"); // [{ id: "…", __etag: 1, text: "first" }
 - `stateful.reset()`, `stateful.disable()` and `resetExtensionData()` empty
   the store.
 
+### `hostCalls`
+
+The host service mocks do not act on a page. Each call that only talks to
+the host is recorded with the service, the method and the arguments:
+navigation, page layout, global messages, the extension data manager, and
+`SDK.register`, `SDK.unregister`, `SDK.resize`, `SDK.applyTheme` and the
+nested app auth functions.
+
+```ts
+import { hostCalls } from "azure-devops-extension-mock";
+
+afterEach(() => hostCalls.reset());
+
+it("navigates after the user confirms", async () => {
+    await deleteItem();
+    hostCalls.closeDialog(true);
+    expect(hostCalls.last("navigate")?.args).toEqual(["https://dev.azure.com/org/project"]);
+});
+```
+
+- `hostCalls.all()` returns every call in order. `hostCalls.of(method, service?)`
+  filters them, and `hostCalls.last(method, service?)` returns the last one.
+- `hostCalls.closeDialog(result?)` closes the last dialog or panel that
+  `openMessageDialog`, `openCustomDialog` or `openPanel` opened, and calls its
+  `onClose` with the result. It throws when none is open.
+- `hostCalls.reset()` forgets the calls and the open dialogs.
+- The mocks write nothing to the console. `hostCalls.log(true)` writes one
+  line for each recorded call.
+
 ### `getPageContext`, `getUser`, `getHost`, …
 
 Re-exported from `azure-devops-extension-mock/sdk`, matching the real SDK's
