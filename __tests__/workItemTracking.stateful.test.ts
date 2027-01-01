@@ -15,7 +15,10 @@ import {
     makeWorkItemField,
     makeWorkItemTemplate,
     queries,
+    revisions,
+    rootNodes,
     templates,
+    updates,
     workItems
 } from "../azure-devops-extension-api/workItemTracking/Data";
 
@@ -138,6 +141,91 @@ describe("WorkItemTrackingRestClient mock in stateful mode", () => {
         });
     });
 
+    describe("revisions and updates", () => {
+        it("records the revision and the update of a created work item", async () => {
+            const created = await client.createWorkItem(titled("First"), "proj", "Bug");
+            expect(await client.getRevisions(created.id)).toEqual([created]);
+            expect(await client.getRevision(created.id, created.rev)).toBe(created);
+            const recorded = await client.getUpdates(created.id);
+            expect(recorded).toHaveLength(1);
+            expect(recorded[0]).toMatchObject({ id: 1, rev: created.rev, workItemId: created.id });
+            expect(recorded[0].fields["System.Title"]).toEqual({ oldValue: undefined, newValue: "First" });
+            expect(recorded[0].fields["System.WorkItemType"]).toEqual({ oldValue: undefined, newValue: "Bug" });
+            expect(Object.keys(recorded[0].fields).sort()).toEqual(Object.keys(created.fields).sort());
+        });
+
+        it("records each update of a work item it created", async () => {
+            const seededRevisions = [...revisions];
+            const seededUpdates = [...updates];
+            const created = await client.createWorkItem(titled("First"), "proj", "Bug");
+            const second = await client.updateWorkItem(titled("Second"), created.id);
+            const third = await client.updateWorkItem(
+                [{ op: "replace", path: "/fields/System.State", value: "Closed" }],
+                created.id
+            );
+            expect(await client.getRevisions(created.id)).toEqual([created, second, third]);
+            expect(await client.getRevisions(created.id, "proj", 1, 1)).toEqual([second]);
+            expect(await client.getRevision(created.id, third.rev)).toBe(third);
+            const recorded = await client.getUpdates(created.id);
+            expect(recorded.map(update => [update.id, update.rev])).toEqual([
+                [1, created.rev],
+                [2, second.rev],
+                [3, third.rev]
+            ]);
+            expect(recorded[1].fields).toEqual({ "System.Title": { oldValue: "First", newValue: "Second" } });
+            expect(recorded[2].fields).toEqual({
+                "System.State": { oldValue: created.fields["System.State"], newValue: "Closed" }
+            });
+            expect(await client.getUpdate(created.id, 2)).toBe(recorded[1]);
+            expect(await client.getUpdates(created.id, "proj", 1, 2)).toEqual([recorded[2]]);
+            stateful.reset();
+            expect(revisions).toEqual(seededRevisions);
+            expect(updates).toEqual(seededUpdates);
+        });
+
+        it("records the stored work item as the first revision of a seeded work item", async () => {
+            const known = workItems[1];
+            expect(revisions.some(revision => revision.id === known.id)).toBe(false);
+            const updated = await client.updateWorkItem(titled("Updated"), known.id);
+            const again = await client.updateWorkItem(titled("Again"), known.id);
+            expect(await client.getRevisions(known.id)).toEqual([known, updated, again]);
+            const recorded = await client.getUpdates(known.id);
+            expect(recorded.map(update => update.id)).toEqual([1, 2]);
+            expect(recorded[0].fields).toEqual({
+                "System.Title": { oldValue: known.fields["System.Title"], newValue: "Updated" }
+            });
+        });
+
+        it("adds to the seeded revisions and updates of a work item", async () => {
+            const known = workItems[0];
+            const seededRevisions = revisions.filter(revision => revision.id === known.id);
+            const seededUpdates = updates.filter(update => update.workItemId === known.id);
+            const updated = await client.updateWorkItem(titled("Updated"), known.id);
+            expect(await client.getRevision(known.id, updated.rev)).toBe(updated);
+            const listed = await client.getRevisions(known.id);
+            expect(listed).toContain(updated);
+            expect(listed).not.toContain(known);
+            expect(listed.filter(revision => revision.rev === updated.rev)).toEqual([updated]);
+            const recorded = await client.getUpdates(known.id);
+            expect(recorded).toHaveLength(seededUpdates.length + 1);
+            expect(recorded[seededUpdates.length]).toMatchObject({
+                id: seededUpdates.length + 1,
+                rev: updated.rev,
+                workItemId: known.id
+            });
+            expect(listed.length).toBeGreaterThanOrEqual(seededRevisions.length);
+        });
+
+        it("records the fabricated work item when the id is unknown", async () => {
+            const missing = unusedId();
+            const updated = await client.updateWorkItem(titled("Fresh"), missing);
+            const listed = await client.getRevisions(missing);
+            expect(listed.map(revision => revision.rev)).toEqual([updated.rev - 1, updated.rev]);
+            expect(listed[1]).toBe(updated);
+            expect((await client.getUpdates(missing))[0].fields["System.Title"].newValue).toBe("Fresh");
+        });
+    });
+
     describe("fields", () => {
         it("returns a created field from get and list", async () => {
             const seeded = [...fields];
@@ -225,6 +313,68 @@ describe("WorkItemTrackingRestClient mock in stateful mode", () => {
             expect(classificationNodes.length).toBe(seeded.length - 2);
             stateful.reset();
             expect(classificationNodes).toEqual(seeded);
+        });
+    });
+
+    describe("root nodes", () => {
+        const paths = (nodes: Array<{ path: string }>): string[] => nodes.map(node => node.path);
+
+        it("returns the seeded tree while nothing is written", async () => {
+            expect(await client.getRootNodes("proj", 1)).toEqual(rootNodes);
+            const shallow = await client.getRootNodes("proj");
+            expect(shallow.map(node => node.children)).toEqual([[], []]);
+            expect(shallow.map(node => node.hasChildren)).toEqual([true, true]);
+        });
+
+        it("lists a created node under the root of its structure group", async () => {
+            const area = await client.createOrUpdateClassificationNode(
+                makeClassificationNode("Payments", TreeNodeStructureType.Area),
+                "proj",
+                TreeStructureGroup.Areas
+            );
+            const iteration = await client.createOrUpdateClassificationNode(
+                makeClassificationNode("Sprint 3", TreeNodeStructureType.Iteration),
+                "proj",
+                TreeStructureGroup.Iterations
+            );
+            const [areas, iterations] = await client.getRootNodes("proj", 1);
+            expect(areas.children).toEqual([...rootNodes[0].children, area]);
+            expect(iterations.children).toEqual([...rootNodes[1].children, iteration]);
+            const root = await client.getClassificationNode("proj", TreeStructureGroup.Areas, "Area");
+            expect(root).toEqual(areas);
+            expect(await client.getClassificationNodes("proj", [rootNodes[1].id, area.id])).toEqual([iterations, area]);
+            expect((await client.getRootNodes("proj", 0)).map(node => node.children)).toEqual([[], []]);
+            stateful.reset();
+            expect(await client.getRootNodes("proj", 1)).toEqual(rootNodes);
+        });
+
+        it("shows an updated node and drops a deleted one", async () => {
+            const sprint = rootNodes[1].children[0];
+            const updated = await client.updateClassificationNode(
+                { ...sprint, attributes: { goal: "ship" } },
+                "proj",
+                TreeStructureGroup.Iterations,
+                sprint.path
+            );
+            await client.deleteClassificationNode("proj", TreeStructureGroup.Areas, "Web");
+            await client.deleteClassificationNode("proj", TreeStructureGroup.Areas, "Api");
+            const [areas, iterations] = await client.getRootNodes("proj", 1);
+            expect(iterations.children).toEqual([updated, rootNodes[1].children[1]]);
+            expect(areas.children).toEqual([]);
+            expect(areas.hasChildren).toBe(false);
+        });
+
+        it("shows an updated root and drops a deleted root", async () => {
+            const renamed = await client.updateClassificationNode(
+                { ...rootNodes[0], attributes: { owner: "platform" } },
+                "proj",
+                TreeStructureGroup.Areas
+            );
+            await client.deleteClassificationNode("proj", TreeStructureGroup.Iterations, rootNodes[1].path);
+            const roots = await client.getRootNodes("proj", 1);
+            expect(paths(roots)).toEqual([rootNodes[0].path]);
+            expect(roots[0].attributes).toEqual(renamed.attributes);
+            expect(roots[0].children).toEqual(rootNodes[0].children);
         });
     });
 
@@ -351,5 +501,23 @@ describe("WorkItemTrackingRestClient mock with stateful mode off", () => {
         expect(refetched.id).toBe(known.id);
         const [batched] = await client.getWorkItemsBatch({ ids: [created.id] } as never);
         expect(batched).not.toBe(created);
+    });
+
+    it("records no history and returns the seeded root nodes", async () => {
+        const seededRevisions = [...revisions];
+        const seededUpdates = [...updates];
+        const created = await client.createWorkItem(titled("Created"), "proj", "Bug");
+        await client.updateWorkItem(titled("Updated"), created.id);
+        await client.updateWorkItem(titled("Updated"), workItems[1].id);
+        expect(revisions).toEqual(seededRevisions);
+        expect(updates).toEqual(seededUpdates);
+        await client.createOrUpdateClassificationNode(
+            makeClassificationNode("Payments", TreeNodeStructureType.Area),
+            "proj",
+            TreeStructureGroup.Areas
+        );
+        expect(await client.getRootNodes("proj", 1)).toBe(rootNodes);
+        expect(await client.getClassificationNode("proj", TreeStructureGroup.Areas, "Area")).toBe(rootNodes[0]);
+        expect(await client.getClassificationNodes("proj", [rootNodes[0].id])).toEqual([rootNodes[0]]);
     });
 });

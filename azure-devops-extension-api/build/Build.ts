@@ -1,7 +1,7 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
 import { patchOperations } from "../common/jsonPatch";
-import { forget, remember, stored } from "../common/state";
+import { everyOwn, forget, keep, own, remember, stored } from "../common/state";
 import {
     Attachment,
     BuildRestClient,
@@ -146,6 +146,7 @@ export class MockBuildRestClient extends RestClientBase {
 
     createDefinition(definition: BuildDefinition, _project: string): Promise<BuildDefinition> {
         const created = { ...makeBuildDefinition(), ...definition };
+        keep(definitionTags, [...created.tags], created.id);
         return Promise.resolve(remember(buildDefinitions, created, existing => existing.id === created.id));
     }
 
@@ -174,6 +175,8 @@ export class MockBuildRestClient extends RestClientBase {
 
     queueBuild(build: Build, _project: string): Promise<Build> {
         const queued = { ...makeBuild(), ...build };
+        keep(buildTags, [...queued.tags], queued.id);
+        keep(artifacts, [], queued.id);
         return Promise.resolve(remember(buildList, queued, existing => existing.id === queued.id));
     }
 
@@ -207,18 +210,18 @@ export class MockBuildRestClient extends RestClientBase {
         return Promise.resolve(branchName === undefined ? latest : { ...latest, sourceBranch: branchName });
     }
 
-    getArtifacts(_project: string, _buildId: number): Promise<BuildArtifact[]> {
-        return Promise.resolve(artifacts);
+    getArtifacts(_project: string, buildId: number): Promise<BuildArtifact[]> {
+        return Promise.resolve(own(artifacts, buildId));
     }
 
-    getArtifact(_project: string, _buildId: number, artifactName: string): Promise<BuildArtifact> {
-        const found = artifacts.find(a => a.name === artifactName);
+    getArtifact(_project: string, buildId: number, artifactName: string): Promise<BuildArtifact> {
+        const found = own(artifacts, buildId).find(a => a.name === artifactName);
         return Promise.resolve(found ?? makeArtifact(artifactName));
     }
 
-    createArtifact(artifact: BuildArtifact, _project: string, _buildId: number): Promise<BuildArtifact> {
+    createArtifact(artifact: BuildArtifact, _project: string, buildId: number): Promise<BuildArtifact> {
         const created = { ...makeArtifact(), ...artifact };
-        return Promise.resolve(remember(artifacts, created, existing => existing.name === created.name));
+        return Promise.resolve(remember(own(artifacts, buildId), created, existing => existing.name === created.name));
     }
 
     getArtifactContentZip(): Promise<ArrayBuffer> {
@@ -241,75 +244,86 @@ export class MockBuildRestClient extends RestClientBase {
         return Promise.resolve([]);
     }
 
-    addBuildTag(_project: string, _buildId: number, tag: string): Promise<string[]> {
-        const tags = [...new Set([...buildTags, tag])];
-        rememberTags(buildTags, [tag]);
+    addBuildTag(_project: string, buildId: number, tag: string): Promise<string[]> {
+        const current = own(buildTags, buildId);
+        const tags = [...new Set([...current, tag])];
+        rememberTags(current, [tag]);
         return Promise.resolve(tags);
     }
 
-    addBuildTags(tags: string[], _project: string, _buildId: number): Promise<string[]> {
-        const merged = [...new Set([...buildTags, ...tags])];
-        rememberTags(buildTags, tags);
+    addBuildTags(tags: string[], _project: string, buildId: number): Promise<string[]> {
+        const current = own(buildTags, buildId);
+        const merged = [...new Set([...current, ...tags])];
+        rememberTags(current, tags);
         return Promise.resolve(merged);
     }
 
-    deleteBuildTag(_project: string, _buildId: number, tag: string): Promise<string[]> {
-        const tags = buildTags.filter(existing => existing !== tag);
-        forgetTags(buildTags, [tag]);
+    deleteBuildTag(_project: string, buildId: number, tag: string): Promise<string[]> {
+        const current = own(buildTags, buildId);
+        const tags = current.filter(existing => existing !== tag);
+        forgetTags(current, [tag]);
         return Promise.resolve(tags);
     }
 
-    getBuildTags(_project: string, _buildId: number): Promise<string[]> {
-        return Promise.resolve([...buildTags]);
+    getBuildTags(_project: string, buildId: number): Promise<string[]> {
+        const current = own(buildTags, buildId);
+        return Promise.resolve([...current]);
     }
 
-    updateBuildTags(updateParameters: UpdateTagParameters, _project: string, _buildId: number): Promise<string[]> {
+    updateBuildTags(updateParameters: UpdateTagParameters, _project: string, buildId: number): Promise<string[]> {
+        const current = own(buildTags, buildId);
         const removed = new Set(updateParameters.tagsToRemove);
-        const tags = [...new Set([...buildTags, ...updateParameters.tagsToAdd])].filter(tag => !removed.has(tag));
-        rememberTags(buildTags, updateParameters.tagsToAdd);
-        forgetTags(buildTags, updateParameters.tagsToRemove);
+        const tags = [...new Set([...current, ...updateParameters.tagsToAdd])].filter(tag => !removed.has(tag));
+        rememberTags(current, updateParameters.tagsToAdd);
+        forgetTags(current, updateParameters.tagsToRemove);
         return Promise.resolve(tags);
     }
 
-    addDefinitionTag(_project: string, _definitionId: number, tag: string): Promise<string[]> {
-        const tags = [...new Set([...definitionTags, tag])];
-        rememberTags(definitionTags, [tag]);
+    addDefinitionTag(_project: string, definitionId: number, tag: string): Promise<string[]> {
+        const current = own(definitionTags, definitionId);
+        const tags = [...new Set([...current, tag])];
+        rememberTags(current, [tag]);
         return Promise.resolve(tags);
     }
 
-    addDefinitionTags(tags: string[], _project: string, _definitionId: number): Promise<string[]> {
-        const merged = [...new Set([...definitionTags, ...tags])];
-        rememberTags(definitionTags, tags);
+    addDefinitionTags(tags: string[], _project: string, definitionId: number): Promise<string[]> {
+        const current = own(definitionTags, definitionId);
+        const merged = [...new Set([...current, ...tags])];
+        rememberTags(current, tags);
         return Promise.resolve(merged);
     }
 
-    deleteDefinitionTag(_project: string, _definitionId: number, tag: string): Promise<string[]> {
-        const tags = definitionTags.filter(existing => existing !== tag);
-        forgetTags(definitionTags, [tag]);
+    deleteDefinitionTag(_project: string, definitionId: number, tag: string): Promise<string[]> {
+        const current = own(definitionTags, definitionId);
+        const tags = current.filter(existing => existing !== tag);
+        forgetTags(current, [tag]);
         return Promise.resolve(tags);
     }
 
-    getDefinitionTags(_project: string, _definitionId: number, revision?: number): Promise<string[]> {
-        return Promise.resolve(revision === undefined ? [...definitionTags] : definitionTags.slice(0, revision));
+    getDefinitionTags(_project: string, definitionId: number, revision?: number): Promise<string[]> {
+        const current = own(definitionTags, definitionId);
+        return Promise.resolve(revision === undefined ? [...current] : current.slice(0, revision));
     }
 
     updateDefinitionTags(
         updateParameters: UpdateTagParameters,
         _project: string,
-        _definitionId: number
+        definitionId: number
     ): Promise<string[]> {
+        const current = own(definitionTags, definitionId);
         const removed = new Set(updateParameters.tagsToRemove);
-        const tags = [...new Set([...definitionTags, ...updateParameters.tagsToAdd])].filter(tag => !removed.has(tag));
-        rememberTags(definitionTags, updateParameters.tagsToAdd);
-        forgetTags(definitionTags, updateParameters.tagsToRemove);
+        const tags = [...new Set([...current, ...updateParameters.tagsToAdd])].filter(tag => !removed.has(tag));
+        rememberTags(current, updateParameters.tagsToAdd);
+        forgetTags(current, updateParameters.tagsToRemove);
         return Promise.resolve(tags);
     }
 
     deleteTag(_project: string, tag: string): Promise<string[]> {
         const tags = projectTags.filter(existing => existing !== tag);
         forgetTags(projectTags, [tag]);
-        forgetTags(buildTags, [tag]);
-        forgetTags(definitionTags, [tag]);
+        for (const list of [...everyOwn(buildTags), ...everyOwn(definitionTags)]) {
+            forgetTags(list, [tag]);
+        }
         return Promise.resolve(tags);
     }
 
@@ -430,18 +444,18 @@ export class MockBuildRestClient extends RestClientBase {
         return Promise.resolve(buildMetrics.filter(metric => metric.date >= since));
     }
 
-    getDefinitionProperties(_project: string, _definitionId: number, filter?: string[]): Promise<unknown> {
-        const properties: Record<string, unknown> = { ...definitionProperties };
+    getDefinitionProperties(_project: string, definitionId: number, filter?: string[]): Promise<unknown> {
+        const properties: Record<string, unknown> = { ...own(definitionProperties, definitionId) };
         const keys = filter ?? Object.keys(properties);
         return Promise.resolve(Object.fromEntries(keys.map(key => [key, properties[key]])));
     }
 
-    updateDefinitionProperties(document: JsonPatchDocument, _project: string, _definitionId: number): Promise<unknown> {
-        const properties: Record<string, unknown> = { ...definitionProperties };
+    updateDefinitionProperties(document: JsonPatchDocument, _project: string, definitionId: number): Promise<unknown> {
+        const properties: Record<string, unknown> = { ...own(definitionProperties, definitionId) };
         for (const operation of patchOperations(document)) {
             properties[String(operation.path).slice(1)] = operation.value;
         }
-        return Promise.resolve(properties);
+        return Promise.resolve(keep(definitionProperties, properties, definitionId));
     }
 
     getDefinitionRevisions(_project: string, _definitionId: number): Promise<BuildDefinitionRevision[]> {
@@ -547,18 +561,18 @@ export class MockBuildRestClient extends RestClientBase {
         return Promise.resolve(encode(`logs-${buildId}`));
     }
 
-    getBuildProperties(_project: string, _buildId: number, filter?: string[]): Promise<unknown> {
-        const properties: Record<string, unknown> = { ...buildProperties };
+    getBuildProperties(_project: string, buildId: number, filter?: string[]): Promise<unknown> {
+        const properties: Record<string, unknown> = { ...own(buildProperties, buildId) };
         const keys = filter ?? Object.keys(properties);
         return Promise.resolve(Object.fromEntries(keys.map(key => [key, properties[key]])));
     }
 
-    updateBuildProperties(document: JsonPatchDocument, _project: string, _buildId: number): Promise<unknown> {
-        const properties: Record<string, unknown> = { ...buildProperties };
+    updateBuildProperties(document: JsonPatchDocument, _project: string, buildId: number): Promise<unknown> {
+        const properties: Record<string, unknown> = { ...own(buildProperties, buildId) };
         for (const operation of patchOperations(document)) {
             properties[String(operation.path).slice(1)] = operation.value;
         }
-        return Promise.resolve(properties);
+        return Promise.resolve(keep(buildProperties, properties, buildId));
     }
 
     getBuildReport(_project: string, buildId: number, type?: string): Promise<BuildReportMetadata> {
@@ -612,22 +626,22 @@ export class MockBuildRestClient extends RestClientBase {
     }
 
     getBuildGeneralSettings(_project: string): Promise<PipelineGeneralSettings> {
-        return Promise.resolve({ ...generalSettings });
+        return Promise.resolve({ ...own(generalSettings) });
     }
 
     updateBuildGeneralSettings(
         newSettings: PipelineGeneralSettings,
         _project: string
     ): Promise<PipelineGeneralSettings> {
-        return Promise.resolve({ ...generalSettings, ...newSettings });
+        return Promise.resolve(keep(generalSettings, { ...own(generalSettings), ...newSettings }));
     }
 
     getBuildSettings(_project?: string): Promise<BuildSettings> {
-        return Promise.resolve({ ...buildSettings });
+        return Promise.resolve({ ...own(buildSettings) });
     }
 
     updateBuildSettings(settings: BuildSettings, _project?: string): Promise<BuildSettings> {
-        return Promise.resolve({ ...buildSettings, ...settings });
+        return Promise.resolve(keep(buildSettings, { ...own(buildSettings), ...settings }));
     }
 
     getFile(
@@ -769,31 +783,34 @@ export class MockBuildRestClient extends RestClientBase {
     }
 
     getRetentionSettings(_project: string): Promise<ProjectRetentionSetting> {
-        return Promise.resolve({ ...projectRetentionSetting });
+        return Promise.resolve({ ...own(projectRetentionSetting) });
     }
 
     updateRetentionSettings(
         updateModel: UpdateProjectRetentionSettingModel,
         _project: string
     ): Promise<ProjectRetentionSetting> {
-        return Promise.resolve({
-            purgeArtifacts: {
-                ...projectRetentionSetting.purgeArtifacts,
-                value: updateModel.artifactsRetention.value
-            },
-            purgePullRequestRuns: {
-                ...projectRetentionSetting.purgePullRequestRuns,
-                value: updateModel.pullRequestRunRetention.value
-            },
-            purgeRuns: {
-                ...projectRetentionSetting.purgeRuns,
-                value: updateModel.runRetention.value
-            },
-            retainRunsPerProtectedBranch: {
-                ...projectRetentionSetting.retainRunsPerProtectedBranch,
-                value: updateModel.retainRunsPerProtectedBranch.value
-            }
-        });
+        const current = own(projectRetentionSetting);
+        return Promise.resolve(
+            keep(projectRetentionSetting, {
+                purgeArtifacts: {
+                    ...current.purgeArtifacts,
+                    value: updateModel.artifactsRetention.value
+                },
+                purgePullRequestRuns: {
+                    ...current.purgePullRequestRuns,
+                    value: updateModel.pullRequestRunRetention.value
+                },
+                purgeRuns: {
+                    ...current.purgeRuns,
+                    value: updateModel.runRetention.value
+                },
+                retainRunsPerProtectedBranch: {
+                    ...current.retainRunsPerProtectedBranch,
+                    value: updateModel.retainRunsPerProtectedBranch.value
+                }
+            })
+        );
     }
 
     getBuildWorkItemsRefs(_project: string, _buildId: number, top?: number): Promise<ResourceRef[]> {

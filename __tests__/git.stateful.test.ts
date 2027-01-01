@@ -12,6 +12,7 @@ import { fake } from "../azure-devops-extension-api/common/fixtures";
 import {
     advSecProjectIds,
     annotatedTags,
+    branches,
     cherryPickConflicts,
     cherryPicks,
     commentLikes,
@@ -745,6 +746,193 @@ describe("GitRestClient mock in stateful mode", () => {
         expectUntouched(taken);
     });
 
+    it("lists the seeded and the created threads of a pull request it did not create", async () => {
+        const created = await client.createThread({ id: 990006, comments: [] } as any, "repo", 1);
+        const listed = await client.getThreads("repo", 1);
+        expect(listed).toEqual([...pullRequestThreads]);
+        expect(listed).toContain(created);
+        expect(listed).not.toBe(pullRequestThreads);
+        expect(await client.getThreads("repo", 2)).toEqual(listed);
+    });
+
+    it("gives a created pull request its own threads and comments", async () => {
+        const taken = snapshot();
+        const first = await client.createPullRequest({ title: "first" } as any, "repo");
+        const second = await client.createPullRequest({ title: "second" } as any, "repo");
+        expect(await client.getThreads("repo", first.pullRequestId)).toEqual([]);
+
+        const thread = await client.createThread({ id: 990007, comments: [] } as any, "repo", first.pullRequestId);
+        expect(await client.getThreads("repo", first.pullRequestId)).toEqual([thread]);
+        expect(await client.getPullRequestThread("repo", first.pullRequestId, 990007)).toBe(thread);
+        expect(await client.getThreads("repo", second.pullRequestId)).toEqual([]);
+        expect(await client.getPullRequestThread("repo", second.pullRequestId, 990007)).not.toBe(thread);
+        expect(await client.getPullRequestThread("repo", 1, 990007)).not.toBe(thread);
+
+        const opening = await client.createComment({ content: "opening" } as any, "repo", first.pullRequestId, 990007);
+        const reply = await client.createComment({ content: "reply" } as any, "repo", first.pullRequestId, 990007);
+        expect([opening.id, reply.id]).toEqual([1, 2]);
+        expect(await client.getComments("repo", first.pullRequestId, 990007)).toEqual([opening, reply]);
+        expect((await client.getThreads("repo", first.pullRequestId))[0].comments).toEqual([opening, reply]);
+
+        const edited = await client.updateComment(
+            { content: "edited" } as any,
+            "repo",
+            first.pullRequestId,
+            990007,
+            reply.id
+        );
+        expect(await client.getComment("repo", first.pullRequestId, 990007, reply.id)).toBe(edited);
+        await client.deleteComment("repo", first.pullRequestId, 990007, opening.id);
+        expect(await client.getComments("repo", first.pullRequestId, 990007)).toEqual([edited]);
+
+        const closed = await client.updateThread(
+            { status: CommentThreadStatus.Closed } as any,
+            "repo",
+            first.pullRequestId,
+            990007
+        );
+        expect(closed.comments).toEqual([edited]);
+        expect(await client.getThreads("repo", first.pullRequestId)).toEqual([closed]);
+
+        const seededThread = await client.updateThread(
+            { status: CommentThreadStatus.WontFix } as any,
+            "repo",
+            second.pullRequestId,
+            5301
+        );
+        expect(await client.getThreads("repo", second.pullRequestId)).toEqual([seededThread]);
+        expect((await client.getPullRequestThread("repo", 1, 5301)).status).toBe(CommentThreadStatus.Active);
+
+        stateful.reset();
+        expectUntouched(taken);
+        expect(await client.getThreads("repo", first.pullRequestId)).toEqual([...pullRequestThreads]);
+    });
+
+    it("gives a created pull request its own reviewers, labels and statuses", async () => {
+        const taken = snapshot();
+        const first = (await client.createPullRequest({ title: "first" } as any, "repo")).pullRequestId;
+        const second = (await client.createPullRequest({ title: "second" } as any, "repo")).pullRequestId;
+
+        expect(await client.getPullRequestReviewers("repo", first)).toEqual([]);
+        const reviewer = await client.createPullRequestReviewer({ vote: 10 } as any, "repo", first, "reviewer-own");
+        const [batched] = await client.createPullRequestReviewers([{ id: "reviewer-batch" }] as any, "repo", first);
+        const team = await client.createUnmaterializedPullRequestReviewer(
+            { id: "reviewer-team", vote: 5 } as any,
+            "repo",
+            first
+        );
+        expect(await client.getPullRequestReviewers("repo", first)).toEqual([reviewer, batched, team]);
+        const voted = await client.updatePullRequestReviewer({ vote: -5 } as any, "repo", first, "reviewer-own");
+        expect(await client.getPullRequestReviewer("repo", first, "reviewer-own")).toBe(voted);
+        await client.updatePullRequestReviewers(
+            [
+                { id: "reviewer-batch", vote: 10 },
+                { id: "reviewer-approved", vote: -10 }
+            ] as any,
+            "repo",
+            first
+        );
+        expect((await client.getPullRequestReviewer("repo", first, "reviewer-batch")).vote).toBe(10);
+        await client.deletePullRequestReviewer("repo", first, "reviewer-team");
+        expect((await client.getPullRequestReviewers("repo", first)).map(item => item.id)).toEqual([
+            "reviewer-own",
+            "reviewer-batch"
+        ]);
+        expect(await client.getPullRequestReviewers("repo", second)).toEqual([]);
+        expect(await client.getPullRequestReviewers("repo", 1)).toBe(pullRequestReviewers);
+
+        expect(await client.getPullRequestLabels("repo", first)).toEqual([]);
+        const label = await client.createPullRequestLabel({ name: "bug" }, "repo", first);
+        expect(label).not.toBe(pullRequestLabels[0]);
+        expect(await client.createPullRequestLabel({ name: "bug" }, "repo", first)).toBe(label);
+        expect(await client.getPullRequestLabel("repo", first, "bug")).toBe(label);
+        expect(await client.getPullRequestLabels("repo", first)).toEqual([label]);
+        expect(await client.getPullRequestLabels("repo", second)).toEqual([]);
+        await client.deletePullRequestLabels("repo", first, "bug");
+        expect(await client.getPullRequestLabels("repo", first)).toEqual([]);
+        expect(await client.getPullRequestLabels("repo", 1)).toBe(pullRequestLabels);
+
+        expect(await client.getPullRequestStatuses("repo", first)).toEqual([]);
+        const status = await client.createPullRequestStatus({ id: 301, iterationId: 1 } as any, "repo", first);
+        const other = await client.createPullRequestStatus({ id: 399, iterationId: 1 } as any, "repo", first);
+        expect(await client.getPullRequestStatus("repo", first, 301)).toBe(status);
+        expect(await client.getPullRequestStatuses("repo", first)).toEqual([status, other]);
+        await client.deletePullRequestStatus("repo", first, 301);
+        await client.updatePullRequestStatuses([{ op: Operation.Remove, path: "/399" }] as any, "repo", first);
+        expect(await client.getPullRequestStatuses("repo", first)).toEqual([]);
+        expect(await client.getPullRequestStatuses("repo", second)).toEqual([]);
+        expect(await client.getPullRequestStatuses("repo", 1)).toBe(pullRequestStatuses);
+
+        expect(await client.getPullRequestIterationStatuses("repo", first, 5001)).toEqual([]);
+        const iterated = await client.createPullRequestIterationStatus({ id: 5101 } as any, "repo", first, 5001);
+        const removed = await client.createPullRequestIterationStatus({ id: 5199 } as any, "repo", first, 5001);
+        expect(await client.getPullRequestIterationStatus("repo", first, 5001, 5101)).toBe(iterated);
+        expect(await client.getPullRequestIterationStatuses("repo", first, 5001)).toEqual([iterated, removed]);
+        await client.deletePullRequestIterationStatus("repo", first, 5001, 5101);
+        await client.updatePullRequestIterationStatuses(
+            [{ op: Operation.Remove, path: "/5199" }] as any,
+            "repo",
+            first,
+            5001
+        );
+        expect(await client.getPullRequestIterationStatuses("repo", first, 5001)).toEqual([]);
+        expect(await client.getPullRequestIterationStatuses("repo", second, 5001)).toEqual([]);
+        expect(await client.getPullRequestIterationStatuses("repo", 1, 5001)).toHaveLength(
+            pullRequestIterationStatuses.filter(item => item.iterationId === 5001).length
+        );
+
+        stateful.reset();
+        expectUntouched(taken);
+        expect(await client.getPullRequestReviewers("repo", first)).toBe(pullRequestReviewers);
+    });
+
+    it("applies ref updates to the branches", async () => {
+        const seeded = [...branches];
+        const main = branches[0];
+        await client.updateRefs(
+            [
+                { name: "refs/heads/stateful", oldObjectId: zeroObjectId, newObjectId: "a".repeat(40) },
+                { name: "refs/heads/main", oldObjectId: refs[0].objectId, newObjectId: "b".repeat(40) },
+                { name: "refs/heads/develop", oldObjectId: refs[1].objectId, newObjectId: zeroObjectId },
+                { name: "refs/tags/v2.0.0", oldObjectId: zeroObjectId, newObjectId: "c".repeat(40) },
+                { name: "refs/tags/v1.0.0", oldObjectId: refs[3].objectId, newObjectId: zeroObjectId }
+            ] as any,
+            "repo"
+        );
+
+        const listed = await client.getBranches("repo");
+        expect(listed.map(branch => branch.name)).toEqual(["main", seeded[2].name, "stateful"]);
+        expect(listed[0]).toEqual({ ...main, commit: { ...main.commit, commitId: "b".repeat(40) } });
+        expect(listed[2].commit.commitId).toBe("a".repeat(40));
+        expect(await client.getBranch("repo", "stateful")).toBe(listed[2]);
+        expect(await client.getBranch("repo", "main")).toBe(listed[0]);
+        expect(await client.getBranch("repo", "develop")).not.toBe(seeded[1]);
+
+        stateful.reset();
+        expect(branches).toHaveLength(seeded.length);
+        branches.forEach((branch, index) => expect(branch).toBe(seeded[index]));
+    });
+
+    it("locks and unlocks a ref", async () => {
+        const taken = snapshot();
+        const main = refs[0];
+        const locked = await client.updateRef({ isLocked: true } as any, "repo", "heads/main");
+        expect(locked).toEqual({ ...main, isLocked: true });
+        expect((await client.getRefs("repo"))[0]).toBe(locked);
+        expect(refs).toHaveLength(taken[20][1].length);
+
+        const unlocked = await client.updateRef({ isLocked: false } as any, "repo", "heads/main");
+        expect((await client.getRefs("repo"))[0]).toBe(unlocked);
+        expect(unlocked.isLocked).toBe(false);
+
+        const unknown = await client.updateRef({ isLocked: true } as any, "repo", "heads/unseeded");
+        expect(unknown).toMatchObject({ name: "refs/heads/unseeded", isLocked: true });
+        expect((await client.getRefs("repo", "proj", "unseeded")).slice()).toEqual([unknown]);
+
+        stateful.reset();
+        expectUntouched(taken);
+    });
+
     it("restores every seeded list after a mixed run of writes", async () => {
         const taken = snapshot();
         await writeEverything();
@@ -771,6 +959,26 @@ describe("GitRestClient mock with stateful mode off", () => {
         expectUntouched(taken);
         expect((await client.createComment({ content: "no id" } as any, "repo", 1, 5301)).id).toBe(1);
         expect(await client.getLikes("repo", 1, 1, 6501)).toBe(commentLikes);
+    });
+
+    it("keeps no lists for a created pull request and leaves the branches alone", async () => {
+        const seededBranches = [...branches];
+        const created = await client.createPullRequest({ title: "stateless" } as any, "repo");
+        await client.createThread({ id: 990008, comments: [] } as any, "repo", created.pullRequestId);
+        expect(await client.getThreads("repo", created.pullRequestId)).toHaveLength(1);
+        expect((await client.getThreads("repo", created.pullRequestId))[0].id).not.toBe(990008);
+        expect(await client.getPullRequestReviewers("repo", created.pullRequestId)).toBe(pullRequestReviewers);
+        expect(await client.getPullRequestLabels("repo", created.pullRequestId)).toBe(pullRequestLabels);
+        expect(await client.getPullRequestStatuses("repo", created.pullRequestId)).toBe(pullRequestStatuses);
+        await client.updateRefs(
+            [{ name: "refs/heads/stateless", oldObjectId: zeroObjectId, newObjectId: "a".repeat(40) }] as any,
+            "repo"
+        );
+        expect(await client.getBranches("repo")).toBe(branches);
+        expect(branches).toEqual(seededBranches);
+        const fabricated = await client.updateRef({ isLocked: true } as any, "repo", "heads/develop");
+        expect(fabricated.name).toBe("refs/heads/main");
+        expect(refs[1].isLocked).toBe(false);
     });
 
     it("draws no extra random values in the methods that used to do nothing", async () => {

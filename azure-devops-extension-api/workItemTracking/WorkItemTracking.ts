@@ -118,6 +118,43 @@ const readWorkItem = (id: number): WorkItem => {
     return found ?? makeWorkItem(id);
 };
 
+const recordHistory = (previous: WorkItem | undefined, current: WorkItem): void => {
+    if (!stateful.isEnabled()) {
+        return;
+    }
+    if (previous && !revisions.some(revision => revision.id === current.id)) {
+        remember(revisions, previous);
+    }
+    remember(revisions, current, revision => revision.id === current.id && revision.rev === current.rev);
+    const before: Record<string, unknown> = previous ? previous.fields : {};
+    const changed = Object.keys(current.fields).filter(name => current.fields[name] !== before[name]);
+    const number = updates.filter(update => update.workItemId === current.id).length + 1;
+    remember(updates, {
+        ...makeWorkItemUpdate(number, current.id),
+        rev: current.rev,
+        fields: Object.fromEntries(
+            changed.map(name => [name, { oldValue: before[name], newValue: current.fields[name] }])
+        )
+    });
+};
+
+const rootPaths = rootNodes.map(node => node.path);
+
+const withChildren = (node: WorkItemClassificationNode): WorkItemClassificationNode => {
+    if (!stateful.isEnabled() || !rootPaths.includes(node.path)) {
+        return node;
+    }
+    const children = classificationNodes.filter(
+        candidate => candidate.structureType === node.structureType && !rootPaths.includes(candidate.path)
+    );
+    return { ...node, hasChildren: children.length > 0, children };
+};
+
+const storedRootNodes = (): WorkItemClassificationNode[] =>
+    stateful.isEnabled()
+        ? classificationNodes.filter(node => rootPaths.includes(node.path)).map(withChildren)
+        : rootNodes;
+
 export class MockWorkItemTrackingRestClient extends RestClientBase {
     public TYPE = WorkItemTrackingRestClient;
     constructor(options: IVssRestClientOptions) {
@@ -146,7 +183,9 @@ export class MockWorkItemTrackingRestClient extends RestClientBase {
                 workItemFields[op.path.replace("/fields/", "")] = op.value;
             }
         }
-        return Promise.resolve(remember(workItems, { ...wi, fields: workItemFields }, w => w.id === wi.id));
+        const created = { ...wi, fields: workItemFields };
+        recordHistory(undefined, created);
+        return Promise.resolve(remember(workItems, created, w => w.id === wi.id));
     }
 
     updateWorkItem(document: unknown, id: number, _project?: string): Promise<WorkItem> {
@@ -161,9 +200,9 @@ export class MockWorkItemTrackingRestClient extends RestClientBase {
                 workItemFields[op.path.replace("/fields/", "")] = op.value;
             }
         }
-        return Promise.resolve(
-            remember(workItems, { ...existing, fields: workItemFields, rev: (existing.rev ?? 0) + 1 }, w => w.id === id)
-        );
+        const updated = { ...existing, fields: workItemFields, rev: (existing.rev ?? 0) + 1 };
+        recordHistory(existing, updated);
+        return Promise.resolve(remember(workItems, updated, w => w.id === id));
     }
 
     deleteWorkItem(id: number, project?: string): Promise<WorkItemDelete> {
@@ -287,7 +326,7 @@ export class MockWorkItemTrackingRestClient extends RestClientBase {
             structureGroup === TreeStructureGroup.Areas ? TreeNodeStructureType.Area : TreeNodeStructureType.Iteration;
         const scoped = classificationNodes.filter(node => node.structureType === structureType);
         const found = scoped.find(node => node.path === path || node.name === path);
-        return Promise.resolve(found ?? makeClassificationNode(path ?? "Root", structureType));
+        return Promise.resolve(found ? withChildren(found) : makeClassificationNode(path ?? "Root", structureType));
     }
 
     getClassificationNodes(
@@ -299,16 +338,18 @@ export class MockWorkItemTrackingRestClient extends RestClientBase {
         return Promise.resolve(
             ids.map(id => {
                 const found = classificationNodes.find(node => node.id === id);
-                return found ?? { ...makeClassificationNode("Fabricated", TreeNodeStructureType.Area), id };
+                return found
+                    ? withChildren(found)
+                    : { ...makeClassificationNode("Fabricated", TreeNodeStructureType.Area), id };
             })
         );
     }
 
     getRootNodes(_project: string, depth?: number): Promise<WorkItemClassificationNode[]> {
         if (!depth) {
-            return Promise.resolve(rootNodes.map(node => ({ ...node, children: [] })));
+            return Promise.resolve(storedRootNodes().map(node => ({ ...node, children: [] })));
         }
-        return Promise.resolve(rootNodes);
+        return Promise.resolve(storedRootNodes());
     }
 
     updateClassificationNode(
