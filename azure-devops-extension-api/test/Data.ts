@@ -367,7 +367,7 @@ export const testRuns: TestRun[] = Array.from({ length: 5 }, () => makeTestRun()
 export const testResults: TestCaseResult[] = Array.from({ length: 10 }, () => makeTestCaseResult());
 export const shallowResults: PagedList<ShallowTestCaseResult> = Object.assign(
     Array.from({ length: 10 }, makeShallowResult),
-    { continuationToken: "" }
+    { continuationToken: null }
 );
 export const attachments: TestAttachment[] = Array.from({ length: 2 }, makeAttachment);
 

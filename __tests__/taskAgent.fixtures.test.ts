@@ -186,7 +186,7 @@ describe("TaskAgent fixtures are complete", () => {
 
     it("pages deployment groups with a continuation token", () => {
         expect(Array.isArray(deploymentGroupsPage)).toBe(true);
-        expect(deploymentGroupsPage.continuationToken).toBe("");
+        expect(deploymentGroupsPage.continuationToken).toBeNull();
     });
 });
 
@@ -229,9 +229,9 @@ describe("TaskAgentRestClient typed results", () => {
 
     it("returns paged lists carrying their continuation token", async () => {
         const groups = await client.getDeploymentGroups("proj");
-        expect(groups.continuationToken).toBe("");
+        expect(groups.continuationToken).toBeNull();
         const requests = await client.getAgentRequests(1, 2);
         expect(Array.isArray(requests)).toBe(true);
-        expect(requests.continuationToken).toBeNull();
+        expect(requests.continuationToken).toBe("2");
     });
 });

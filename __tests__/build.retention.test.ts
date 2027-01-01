@@ -314,7 +314,7 @@ describe("BuildRestClient mock retention leases", () => {
         expect(result.repositories).toHaveLength(sourceRepositories.length);
     });
 
-    it("hands back a continuation token when paging is requested", async () => {
+    it("hands back an empty continuation token when paging is requested", async () => {
         const result = await client.listRepositories(
             "proj",
             "TfsGit",
@@ -324,7 +324,7 @@ describe("BuildRestClient mock retention leases", () => {
             true,
             "prev-page"
         );
-        expect(result.continuationToken).toBe("next-page");
+        expect(result.continuationToken).toBe("");
     });
 
     it("returns the seeded source providers", async () => {

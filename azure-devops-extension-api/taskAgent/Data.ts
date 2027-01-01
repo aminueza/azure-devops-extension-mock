@@ -410,7 +410,7 @@ export const variableGroups: VariableGroup[] = [makeVariableGroup("Common"), mak
 export const deploymentGroups: DeploymentGroup[] = Array.from({ length: 2 }, makeDeploymentGroup);
 
 export const deploymentGroupsPage: PagedList<DeploymentGroup> = Object.assign([...deploymentGroups], {
-    continuationToken: ""
+    continuationToken: null
 });
 
 export const makeAgentSession = (): TaskAgentSession => ({

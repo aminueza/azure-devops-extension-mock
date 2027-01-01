@@ -3,6 +3,7 @@ import { RestClientBase } from "../common/RestClientBase";
 import { patchOperations } from "../common/jsonPatch";
 import { fake } from "../common/fixtures";
 import { forget, freshId, remember, stateful } from "../common/state";
+import { takePage } from "../common/pagedList";
 import { makeIdentityRef } from "../core/Data";
 import {
     WorkItemTrackingRestClient,
@@ -708,9 +709,13 @@ export class MockWorkItemTrackingRestClient extends RestClientBase {
         maxPageSize?: number
     ): Promise<ReportingWorkItemRevisionsBatch> {
         const source = includeLatestOnly ? revisions.slice(-1) : revisions;
-        const values = maxPageSize === undefined ? source : source.slice(0, maxPageSize);
+        const page = takePage(source, maxPageSize, continuationToken);
         return Promise.resolve(
-            makeRevisionsBatch(values, values.length === source.length, continuationToken ?? "revisions-1")
+            makeRevisionsBatch(
+                page.items,
+                page.continuationToken === null,
+                page.continuationToken ?? continuationToken ?? "revisions-1"
+            )
         );
     }
 

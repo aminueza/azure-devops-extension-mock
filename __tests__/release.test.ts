@@ -65,7 +65,7 @@ describe("ReleaseRestClient mock", () => {
         const defs = await client.getReleaseDefinitions("proj");
         expect(defs).toBe(releaseDefinitionsPage);
         expect(defs.length).toBe(3);
-        expect(defs.continuationToken).toBe("");
+        expect(defs.continuationToken).toBeNull();
         expect(defs[0].environments.map(e => e.name)).toEqual(["Dev", "QA", "Production"]);
     });
 
@@ -105,7 +105,7 @@ describe("ReleaseRestClient mock", () => {
         const second = await client.getReleases();
         expect(first).not.toBe(second);
         expect([...first]).toEqual(releases);
-        expect((first as any).continuationToken).toBe("");
+        expect((first as any).continuationToken).toBeNull();
         first.forEach(r => expect(r.status).toBe(ReleaseStatus.Active));
     });
 
@@ -490,7 +490,7 @@ describe("release Data factories", () => {
         const page = makePagedList(items);
         expect(page).not.toBe(items);
         expect([...page]).toEqual(items);
-        expect(page.continuationToken).toBe("");
+        expect(page.continuationToken).toBeNull();
         expect(Array.isArray(page)).toBe(true);
         expect(makePagedList([]).length).toBe(0);
     });

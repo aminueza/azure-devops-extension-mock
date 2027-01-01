@@ -49,7 +49,7 @@ describe("BuildRestClient mock definitions", () => {
     it("lists definitions as a paged list", async () => {
         const defs = await client.getDefinitions("proj");
         expect(defs.length).toBe(buildDefinitions.length);
-        expect(defs.continuationToken).toBe("");
+        expect(defs.continuationToken).toBeNull();
         expect(defs[0]).toHaveProperty("id");
         expect(defs[0]).toHaveProperty("name");
         expect(defs[0].type).toBe(DefinitionType.Build);
@@ -137,7 +137,7 @@ describe("BuildRestClient mock builds", () => {
         const builds = await client.getBuilds("proj");
         expect(builds).toBe(buildsPage);
         expect(builds.length).toBe(10);
-        expect(builds.continuationToken).toBe("");
+        expect(builds.continuationToken).toBeNull();
         builds.forEach(b => {
             expect(b.status).toBe(BuildStatus.Completed);
             expect(b.result).toBe(BuildResult.Succeeded);
@@ -229,7 +229,7 @@ describe("BuildRestClient mock artifacts, timeline, changes and logs", () => {
     it("returns changes as a paged copy", async () => {
         const list = await client.getBuildChanges("proj", 1);
         expect(list.length).toBe(changes.length);
-        expect(list.continuationToken).toBe("");
+        expect(list.continuationToken).toBeNull();
         expect(list).not.toBe(changes);
         expect(list[0]).toHaveProperty("message");
         expect(list[0]).toHaveProperty("author");
@@ -420,6 +420,6 @@ describe("build data factories", () => {
         expect(page).not.toBe(items);
         expect(Array.isArray(page)).toBe(true);
         expect([...page]).toEqual(items);
-        expect(page.continuationToken).toBe("");
+        expect(page.continuationToken).toBeNull();
     });
 });

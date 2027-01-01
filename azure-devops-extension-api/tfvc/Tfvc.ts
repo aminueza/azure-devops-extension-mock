@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf } from "../common/pagedList";
 import {
     AssociatedWorkItem,
     TfvcBranch,
@@ -98,12 +99,7 @@ export class MockTfvcRestClient extends RestClientBase {
 
     getChangesetChanges(id?: number, skip?: number, top?: number): Promise<PagedList<TfvcChange>> {
         const source = changesets.find(c => c.changesetId === id)?.changes ?? changes;
-        const start = skip ?? 0;
-        const end = start + (top ?? source.length);
-        const page: PagedList<TfvcChange> = Object.assign(source.slice(start, end), {
-            continuationToken: end < source.length ? String(end) : null
-        });
-        return Promise.resolve(page);
+        return Promise.resolve(pageOf(source, top, skip));
     }
 
     createChangeset(changeset: TfvcChangeset, _project?: string): Promise<TfvcChangesetRef> {

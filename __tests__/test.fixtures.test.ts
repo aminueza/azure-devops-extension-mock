@@ -239,7 +239,7 @@ describe("Test fixtures are fully populated", () => {
         expect(testRuns).toHaveLength(5);
         expect(testResults).toHaveLength(10);
         expect(shallowResults).toHaveLength(10);
-        expect(shallowResults.continuationToken).toBe("");
+        expect(shallowResults.continuationToken).toBeNull();
         expect(queryableTestRuns.map(run => run.state)).toEqual([
             TestRunState[TestRunState.Completed],
             TestRunState[TestRunState.Completed],

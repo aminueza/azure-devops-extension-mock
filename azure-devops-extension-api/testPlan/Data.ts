@@ -39,11 +39,8 @@ import {
     TestConfigurationState,
     TestEnvironment
 } from "azure-devops-extension-api/Test";
-import { PagedList } from "azure-devops-extension-api/WebApi";
 import { makeIdentityRef, makeProjectReference } from "../core/Data";
 import { makeLastResultDetails, makeTestSettings } from "../test/Data";
-
-export const makePage = <T>(items: T[]): PagedList<T> => Object.assign([...items], { continuationToken: null });
 
 export const makeTestPlanReference = (): TestPlanReference => ({
     id: fake.number.id(),

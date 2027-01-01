@@ -412,7 +412,7 @@ describe("WorkItemTrackingRestClient types, icons and reporting", () => {
         );
         expect(batch.values).toHaveLength(2);
         expect(batch.isLastBatch).toBe(false);
-        expect(batch.continuationToken).toBe("revisions-7");
+        expect(batch.continuationToken).toBe("2");
     });
 
     it("forwards the post filter to the get implementation", async () => {

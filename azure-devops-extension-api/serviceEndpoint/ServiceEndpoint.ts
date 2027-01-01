@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf } from "../common/pagedList";
 import {
     AadLoginPromptOption,
     AzureManagementGroupQueryResult,
@@ -161,13 +162,15 @@ export class MockServiceEndpointRestClient extends RestClientBase {
         _project: string,
         endpointId: string,
         top?: number,
-        _continuationToken?: number
+        continuationToken?: number
     ): Promise<PagedList<ServiceEndpointExecutionRecord>> {
-        const records: PagedList<ServiceEndpointExecutionRecord> = Object.assign(
-            executionRecords.slice(0, top ?? executionRecords.length).map(record => ({ ...record, endpointId })),
-            { continuationToken: null }
+        return Promise.resolve(
+            pageOf(
+                executionRecords.map(record => ({ ...record, endpointId })),
+                top,
+                continuationToken
+            )
         );
-        return Promise.resolve(records);
     }
 
     addServiceEndpointExecutionRecords(

@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf } from "../common/pagedList";
 import {
     TaskAgentRestClient,
     TaskAgent,
@@ -128,9 +129,6 @@ import {
     virtualMachines,
     yamlSchema
 } from "./Data";
-
-const page = <T>(items: T[], continuationToken: string | null): PagedList<T> =>
-    Object.assign([...items], { continuationToken });
 
 const take = <T>(items: T[], count?: number): T[] => items.slice(0, count ?? items.length);
 
@@ -490,13 +488,14 @@ export class MockTaskAgentRestClient extends RestClientBase {
         return Promise.resolve(found ?? { ...makeAgentJobRequest(), requestId, poolId });
     }
 
-    getAgentRequests(
-        poolId: number,
-        top: number,
-        _continuationToken?: string
-    ): Promise<PagedList<TaskAgentJobRequest>> {
-        const items = agentRequests.slice(0, top).map(r => ({ ...r, poolId }));
-        return Promise.resolve(page(items, null));
+    getAgentRequests(poolId: number, top: number, continuationToken?: string): Promise<PagedList<TaskAgentJobRequest>> {
+        return Promise.resolve(
+            pageOf(
+                agentRequests.map(r => ({ ...r, poolId })),
+                top,
+                continuationToken
+            )
+        );
     }
 
     getAgentRequestsForAgent(
@@ -528,11 +527,8 @@ export class MockTaskAgentRestClient extends RestClientBase {
         top: number,
         continuationToken?: string
     ): Promise<PagedList<TaskAgentJobRequest>> {
-        const items = agentRequests
-            .filter(r => r.queueId === queueId)
-            .slice(0, top)
-            .map(r => ({ ...r, scopeId: project }));
-        return Promise.resolve(page(items, continuationToken ?? null));
+        const items = agentRequests.filter(r => r.queueId === queueId).map(r => ({ ...r, scopeId: project }));
+        return Promise.resolve(pageOf(items, top, continuationToken));
     }
 
     queueAgentRequest(request: TaskAgentJobRequest, project: string, queueId: number): Promise<TaskAgentJobRequest> {
@@ -742,14 +738,14 @@ export class MockTaskAgentRestClient extends RestClientBase {
             deploymentGroupName === undefined
                 ? deploymentGroupMetrics
                 : deploymentGroupMetrics.filter(m => m.deploymentGroup.name === deploymentGroupName);
-        const items = take(matched, top).map(m => ({
+        const items = matched.map(m => ({
             ...m,
             deploymentGroup: {
                 ...m.deploymentGroup,
                 project: { ...m.deploymentGroup.project, name: project }
             }
         }));
-        return Promise.resolve(page(items, continuationToken ?? null));
+        return Promise.resolve(pageOf(items, top, continuationToken));
     }
 
     generateDeploymentGroupAccessToken(project: string, deploymentGroupId: number): Promise<string> {
@@ -952,8 +948,8 @@ export class MockTaskAgentRestClient extends RestClientBase {
     ): Promise<PagedList<DeploymentMachine>> {
         const named = byMachineName(byTags(deploymentMachines, tags), name, partialNameMatch);
         const matched = byEnabled(named, enabled).filter(m => statusMatches(m, agentStatus));
-        const items = take(matched, top).map(m => stampMachine(m, project, deploymentGroupId));
-        return Promise.resolve(page(items, continuationToken ?? null));
+        const items = matched.map(m => stampMachine(m, project, deploymentGroupId));
+        return Promise.resolve(pageOf(items, top, continuationToken));
     }
 
     replaceDeploymentTarget(
@@ -1049,12 +1045,12 @@ export class MockTaskAgentRestClient extends RestClientBase {
         continuationToken?: string,
         top?: number
     ): Promise<PagedList<EnvironmentDeploymentExecutionRecord>> {
-        const items = take(environmentDeploymentRecords, top).map(r => ({
+        const items = environmentDeploymentRecords.map(r => ({
             ...r,
             environmentId,
             scopeId: project
         }));
-        return Promise.resolve(page(items, continuationToken ?? null));
+        return Promise.resolve(pageOf(items, top, continuationToken));
     }
 
     addEnvironment(
@@ -1089,8 +1085,8 @@ export class MockTaskAgentRestClient extends RestClientBase {
         top?: number
     ): Promise<PagedList<EnvironmentInstance>> {
         const matched = name === undefined ? environments : environments.filter(e => e.name === name);
-        const items = take(matched, top).map(e => inProject(e, project));
-        return Promise.resolve(page(items, continuationToken ?? null));
+        const items = matched.map(e => inProject(e, project));
+        return Promise.resolve(pageOf(items, top, continuationToken));
     }
 
     updateEnvironment(
@@ -1389,7 +1385,7 @@ export class MockTaskAgentRestClient extends RestClientBase {
         top?: number
     ): Promise<PagedList<VirtualMachine>> {
         const matched = byMachineName(byTags(virtualMachines, tags), name, partialNameMatch);
-        return Promise.resolve(page(take(matched, top), continuationToken ?? null));
+        return Promise.resolve(pageOf(matched, top, continuationToken));
     }
 
     updateVirtualMachines(

@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { takePage } from "../common/pagedList";
 import { patchOperations } from "../common/jsonPatch";
 import { forget, remember, stored } from "../common/state";
 import {
@@ -854,16 +855,20 @@ export class MockBuildRestClient extends RestClientBase {
         _serviceEndpointId?: string,
         repository?: string,
         resultSet?: ResultSet,
-        pageResults?: boolean,
-        _continuationToken?: string
+        _pageResults?: boolean,
+        continuationToken?: string
     ): Promise<SourceRepositories> {
         const named = sourceRepositories.filter(repo => repo.name === (repository ?? repo.name));
-        const scoped = resultSet === ResultSet.Top ? named.slice(0, 1) : named;
+        const scoped = takePage(
+            resultSet === ResultSet.Top ? named.slice(0, 1) : named,
+            undefined,
+            continuationToken
+        ).items;
         return Promise.resolve({
             repositories: scoped,
             pageLength: scoped.length,
             totalPageCount: scoped.length === 0 ? 0 : 1,
-            continuationToken: pageResults === true ? "next-page" : ""
+            continuationToken: ""
         });
     }
 

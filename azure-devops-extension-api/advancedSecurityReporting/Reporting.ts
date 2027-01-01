@@ -1,5 +1,6 @@
 import { IVssRestClientOptions } from "azure-devops-extension-api/Common";
 import { RestClientBase } from "../common/RestClientBase";
+import { pageOf } from "../common/pagedList";
 import {
     AdvancedFilter,
     AdvancedFilterCreate,
@@ -102,7 +103,7 @@ export class MockReportingRestClient extends RestClientBase {
     getCombinedAlertsForOrg(
         criteria?: CombinedAlertFilterCriteria,
         top?: number,
-        _continuationToken?: string
+        continuationToken?: string
     ): Promise<PagedList<DashboardAlert>> {
         const matching = dashboardAlerts.filter(
             a =>
@@ -111,10 +112,7 @@ export class MockReportingRestClient extends RestClientBase {
                 wanted(criteria?.severities, a.severity) &&
                 wanted(criteria?.projects, a.projectName)
         );
-        const paged: PagedList<DashboardAlert> = Object.assign(matching.slice(0, top ?? matching.length), {
-            continuationToken: null
-        });
-        return Promise.resolve(paged);
+        return Promise.resolve(pageOf(matching, top, continuationToken));
     }
 
     getEnablementSummaryForOrg(criteria?: EnablementFilterCriteria): Promise<OrgEnablementSummary> {
